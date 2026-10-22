@@ -1,0 +1,359 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\title{Topology-Aware Scheduling for Dynamic Mixture-of-Experts Communication on a DGX-1}
+
+\author{
+\IEEEauthorblockN{Joseph Natter, Fahim Irfan}
+\IEEEauthorblockA{
+Department of Computer Science\\
+Kennesaw State University
+}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Mixture-of-Experts (MoE) models rely on expert parallelism, producing dynamic and often skewed All-to-All(v) communication between GPUs. FAST shows that one-to-one staging can schedule changing MoE traffic matrices with low online overhead, but its lightweight treatment of intra-server communication is intended for fast, nearly symmetric scale-up fabrics. Our NVIDIA DGX-1 instead contains an asymmetric V100 hybrid cube-mesh in which GPU pairs may have two NVLinks, one NVLink, or no direct NVLink connection. We investigate whether explicitly incorporating these heterogeneous communication costs improves dynamic MoE scheduling. Under a practical constraint of using only three or four of the DGX-1's eight GPUs at a time, we first select a static topology-aware rank-to-GPU placement and then compare default NCCL communication, FAST-inspired staging that ignores intra-server link asymmetry, and a topology-aware scheduling heuristic. If measurable runtime variation remains beyond the static topology, we will additionally evaluate a lightweight learned policy that adapts scheduling decisions using recent communication state. Dynamic expert migration and multi-hop NVLink relaying are retained as stretch goals rather than requirements of the core system.
+\end{abstract}
+
+\section{Introduction}
+
+Mixture-of-Experts (MoE) architectures increase model capacity while activating only a subset of experts for each token. Under expert parallelism, experts are distributed across GPUs, and each MoE layer dispatches tokens to the GPUs hosting their selected experts before returning the results. These dispatch and combine operations naturally produce All-to-All(v) communication because different GPU pairs may exchange different amounts of data.
+
+MoE communication is difficult to schedule because it is both \emph{skewed} and \emph{dynamic}. Popular experts can create disproportionately large transfers, while routing decisions can change the traffic matrix from one invocation to the next. The resulting completion time also depends on the physical interconnect when GPU-to-GPU communication costs are nonuniform.
+
+FAST~\cite{fast} addresses dynamic and skewed All-to-All(v) traffic using low-overhead one-to-one transfer stages derived through Birkhoff--von Neumann decomposition. Its full design targets systems with a fast scale-up fabric inside each server and a slower scale-out network between servers. FAST therefore keeps its intra-server scheduling comparatively simple and notes that this approach may be less suitable for asymmetric scale-up topologies such as NVIDIA V100 systems.
+
+Our testbed is an eight-GPU NVIDIA DGX-1 with Tesla V100 GPUs~\cite{dgx1}. Its hybrid cube-mesh provides heterogeneous connectivity: some GPU pairs have two NVLinks, some have one, and others have no direct NVLink connection. Consequently, two schedules that are equivalent under a uniform-network model can have substantially different costs on the physical machine.
+
+This project therefore asks:
+
+\begin{quote}
+\emph{Can FAST-inspired dynamic All-to-All(v) scheduling be made topology-aware for an asymmetric intra-server GPU fabric without sacrificing the low online overhead required by changing MoE workloads?}
+\end{quote}
+
+Because the DGX-1 is a shared research system, we may be limited to three or four GPUs at a time. We incorporate this constraint directly into the project by treating GPU subset selection and rank-to-GPU placement as a static preprocessing problem, followed by dynamic communication scheduling during execution.
+
+\section{Related Work}
+
+\subsection{Dynamic All-to-All(v) Scheduling}
+
+FAST~\cite{fast} is the primary scheduling reference for this project. It decomposes skewed All-to-All(v) traffic into one-to-one transfer stages quickly enough to respond to changing MoE communication patterns. Its full system focuses on a two-tier scale-up/scale-out environment, while our project isolates the asymmetric single-server scale-up case.
+
+SABRE~\cite{sabre} also targets dynamic and skewed All-to-All(v) communication. It measures communication imbalance at runtime and adaptively selects algorithms for different skew regimes, demonstrating the value of per-call adaptation for MoE workloads. SABRE primarily uses high-bandwidth intra-node communication to reduce inter-node bottlenecks on large GPU clusters. In contrast, our project focuses directly on nonuniform communication costs \emph{within} a single GPU server.
+
+NCCL~\cite{nccl} provides the default communication substrate and serves as the no-custom-scheduling baseline. DeepSpeed-MoE~\cite{dsmoe} provides an expert-parallel runtime from which realistic MoE communication traces can be obtained.
+
+\subsection{Topology-Aware Collective Communication}
+
+SCCL~\cite{sccl} synthesizes collective algorithms for specified hardware topologies and explicitly supports DGX-1-style systems. TACCL~\cite{taccl} extends topology-aware collective synthesis using communication sketches, while Blink~\cite{blink} demonstrates the benefits of exploiting heterogeneous GPU interconnects and topology-specific forwarding structures. These approaches motivate topology-aware communication, but synthesis is primarily an offline technique and is not intended to generate a new solution for every rapidly changing MoE traffic matrix.
+
+Our goal is therefore complementary: retain a lightweight online scheduling procedure while incorporating enough topology information to distinguish expensive and inexpensive intra-server communication choices.
+
+\subsection{GPU Placement}
+
+NVIDIA NVTAGS~\cite{nvtags} profiles application communication and GPU-to-GPU connectivity to map logical ranks onto favorable physical GPUs. We follow the same general principle but exploit the small size of our testbed.
+
+With four active ranks and eight candidate GPUs, there are at most
+
+\begin{equation}
+P(8,4)=8\cdot7\cdot6\cdot5=1680
+\end{equation}
+
+injective rank-to-GPU mappings. This search space is small enough to evaluate offline. We therefore treat topology-aware placement as a static preprocessing step rather than part of the core online scheduler.
+
+\section{System Design}
+
+\subsection{Overview}
+
+Figure~\ref{fig:arch} summarizes the project. Placement and scheduling operate at different timescales. Before each experimental run, we choose the active GPUs and a rank-to-GPU mapping. During execution, the communication scheduler reacts to each All-to-All(v) traffic matrix while the placement remains fixed.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=5.5mm,
+    box/.style={
+        draw,
+        rounded corners,
+        align=center,
+        minimum width=0.82\columnwidth,
+        minimum height=7mm,
+        font=\footnotesize
+    },
+    core/.style={box, fill=blue!6},
+    stretch/.style={box, dashed, fill=gray!8},
+    arr/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[box] (moe) {MoE model + expert-parallel runtime};
+\node[box, below=of moe] (avail) {Currently available GPUs\\select 3 or 4 of 8};
+\node[core, below=of avail] (place) {Static topology-aware placement\\measured costs + exhaustive/NVTAGS-style mapping};
+\node[box, below=of place] (traffic) {Per-call traffic matrix $T_t$};
+\node[core, below=of traffic] (sched) {Communication scheduler\\NCCL / FAST-inspired / topology-aware / optional RL};
+\node[box, below=of sched] (hw) {DGX-1 fabric\\NV2 / NV1 / system paths};
+\node[stretch, below=of hw] (ext) {Stretch goals: dynamic expert migration\\and selected multi-hop NVLink relays};
+
+\draw[arr] (moe) -- (avail);
+\draw[arr] (avail) -- (place);
+\draw[arr] (place) -- (traffic);
+\draw[arr] (traffic) -- (sched);
+\draw[arr] (sched) -- (hw);
+\draw[arr, dashed] (hw) -- (ext);
+\end{tikzpicture}
+\caption{Core project architecture. GPU placement is fixed for each run, while communication scheduling adapts to each All-to-All(v) invocation. Dynamic placement and relay routing are optional extensions.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Topology Characterization}
+
+We model the DGX-1 as a directed graph
+
+\begin{equation}
+G=(V,E),
+\end{equation}
+
+where each vertex is a GPU and communication costs are determined empirically. Rather than relying only on nominal NV1/NV2 labels, we will microbenchmark each GPU pair and estimate its effective bandwidth $B_{uv}$ and latency $\alpha_{uv}$ under isolated transfers and selected concurrent-transfer conditions.
+
+For a message of size $x$, we use the lightweight communication model
+
+\begin{equation}
+d_{uv}(x)=\alpha_{uv}+\frac{x}{B_{uv}},
+\end{equation}
+
+where $d_{uv}(x)$ estimates the cost of transferring $x$ bytes from physical GPU $u$ to GPU $v$. The purpose of this model is not to perfectly reproduce the interconnect, but to capture meaningful differences between candidate communication choices on the asymmetric DGX-1 fabric.
+
+\subsection{Static Topology-Aware Placement}
+
+At job launch, let $A\subseteq V$ contain the GPUs currently available to the project and let $m\in\{3,4\}$ be the number we are permitted to use. We select an active subset
+
+\begin{equation}
+S\subseteq A,\qquad |S|=m,
+\end{equation}
+
+and a mapping $\pi$ from logical expert-parallel ranks to GPUs in $S$.
+
+Given a representative traffic matrix $\bar{T}$ collected from synthetic traffic or an MoE trace, we score a placement by its predicted communication cost:
+
+\begin{equation}
+J(\pi)
+=
+\sum_{i,j}
+d_{\pi(i),\pi(j)}\!\left(\bar{T}_{ij}\right).
+\end{equation}
+
+Because the search space is small, we can evaluate all feasible mappings offline and use the minimum-cost mapping as an oracle static placement:
+
+\begin{equation}
+\pi^*=\arg\min_{\pi}J(\pi).
+\end{equation}
+
+We will compare this oracle with default/contiguous GPU allocation and a lightweight NVTAGS-style heuristic. Placement remains fixed during each core experiment so that its effect can be separated from the effect of communication scheduling.
+
+\subsection{Per-Call Communication Scheduling}
+
+For each All-to-All(v) invocation $t$, the MoE runtime produces a traffic matrix
+
+\begin{equation}
+T_t[i,j],
+\end{equation}
+
+where $T_t[i,j]$ is the amount of data logical rank $i$ sends to rank $j$.
+
+We compare four scheduling modes:
+
+\begin{enumerate}[leftmargin=*]
+
+    \item \textbf{Default runtime/NCCL:} no custom application-level staging.
+
+    \item \textbf{FAST-inspired staging:} one-to-one Birkhoff-style stages derived from $T_t$ while treating intra-server GPU pairs as equivalent for scheduling purposes. This isolates the benefit of FAST's staging principle without incorporating the DGX-1's asymmetric link costs.
+
+    \item \textbf{Topology-aware heuristic (core proposed method):} construct and order valid one-to-one transfer stages using both $T_t$ and the measured transfer-cost model $d_{uv}$. Candidate stages are scored according to their predicted completion cost, with expensive GPU-pair transfers and measured contention taken into account.
+
+    \item \textbf{Dynamic-state policy (optional):} if measurements reveal meaningful runtime variation beyond the static topology, augment the topology model with recent transfer times or utilization information and use a small learned policy to select among valid candidate schedules or scheduling parameters.
+
+\end{enumerate}
+
+The core scheduler changes \emph{when} endpoint-to-endpoint transfers execute, not the physical path taken by each transfer. A transfer from GPU $i$ to GPU $j$ remains an $i\rightarrow j$ transfer. This keeps the core project focused on communication scheduling rather than requiring a custom multipath routing and forwarding layer.
+
+\subsection{Optional Dynamic-State Extension}
+
+If the topology-aware heuristic performs reliably and the hardware exhibits useful runtime variability, we will investigate whether recent communication state can improve scheduling beyond static topology alone. A lightweight contextual policy can observe
+
+\begin{equation}
+s_t = \left[T_t,\; D,\; H_t\right],
+\end{equation}
+
+where $D$ represents the measured topology model and $H_t$ summarizes recent transfer times or utilization.
+
+Rather than generating an arbitrary schedule, the policy will choose among valid candidate schedules or a small number of scheduling parameters. This constrained action space limits decision overhead and preserves the non-learned topology-aware heuristic as both a fallback and a baseline.
+
+\subsection{Stretch Goals}
+
+Two extensions are intentionally separated from the core deliverables:
+
+\begin{itemize}[leftmargin=*]
+
+    \item \textbf{Dynamic expert placement.} Periodically reconsider the placement when workload changes are large enough to justify the cost of moving expert weights and runtime state.
+
+    \item \textbf{Multi-hop NVLink relaying.} For selected poorly connected GPU pairs, test whether forwarding traffic through an intermediate NVLink-connected GPU improves completion time. This requires additional routing, buffering, and pipelining logic and will only be attempted after the direct-transfer scheduler is complete.
+
+\end{itemize}
+
+\section{Implementation Plan}
+
+We will first characterize the DGX-1 using pairwise and selected concurrent communication microbenchmarks. We will then implement a synthetic All-to-All(v) benchmark using PyTorch distributed/NCCL and measure controlled balanced, skewed, and hotspot traffic matrices.
+
+For realistic MoE traffic, we plan to use DeepSpeed-MoE as the expert-parallel runtime if it is compatible with the V100 software environment. We will instrument the runtime to record per-call traffic matrices and communication completion times. If full end-to-end integration proves difficult, recorded or synthetic traffic matrices can still drive the standalone communication benchmark, preserving the networking contribution.
+
+The custom scheduler will initially operate over standard point-to-point or All-to-All-compatible communication primitives. Custom relay paths will not be required for the core implementation.
+
+\section{Evaluation}
+
+\subsection{Hardware and Workloads}
+
+Experiments will run on one NVIDIA DGX-1 with eight Tesla V100 GPUs. Each experiment will use only three or four GPUs selected from those available at the time.
+
+We will evaluate:
+
+\begin{itemize}[leftmargin=*]
+    \item synthetic balanced and skewed All-to-All(v) traffic;
+    \item controlled hotspot and Zipf-like expert-routing patterns;
+    \item recorded communication traces from an MoE runtime; and
+    \item if feasible, end-to-end training or inference with a V100-compatible MoE model.
+\end{itemize}
+
+\subsection{Baselines}
+
+The communication-scheduling comparison consists of:
+
+\begin{itemize}[leftmargin=*]
+    \item default PyTorch/NCCL communication;
+    \item FAST-inspired Birkhoff staging that ignores intra-server link asymmetry;
+    \item our static topology-aware scheduling heuristic; and
+    \item topology-aware scheduling with dynamic-state adaptation, if completed.
+\end{itemize}
+
+Placement is evaluated separately using:
+
+\begin{itemize}[leftmargin=*]
+    \item default/contiguous GPU allocation;
+    \item a NVTAGS-style topology heuristic; and
+    \item the exhaustive best static mapping under the available three- or four-GPU budget.
+\end{itemize}
+
+Separating these experiments allows us to determine independently whether topology-aware placement helps and whether topology-aware communication scheduling provides additional benefit under the same placement.
+
+\subsection{Metrics}
+
+Primary metrics are:
+
+\begin{itemize}[leftmargin=*]
+    \item All-to-All(v) completion time;
+    \item effective or algorithmic bandwidth;
+    \item scheduler decision latency;
+    \item per-link or per-pair utilization;
+    \item sensitivity to traffic skew; and
+    \item end-to-end tokens/s when an MoE runtime is available.
+\end{itemize}
+
+For the learned extension, we will additionally report training overhead and the fraction of workloads for which the learned policy improves over or regresses relative to the topology-aware heuristic.
+
+\section{Expected Contributions}
+
+The project studies the interaction between dynamic expert-parallel communication and an asymmetric intra-server GPU network. We expect to provide:
+
+\begin{enumerate}[leftmargin=*]
+    \item a characterization of All-to-All(v) performance across different three- and four-GPU subsets of a V100 DGX-1;
+    \item a comparison of default, FAST-inspired, and topology-aware scheduling under controlled traffic skew;
+    \item a lightweight topology-aware scheduler that preserves direct endpoint-to-endpoint communication; and
+    \item if runtime variability is significant, an evaluation of whether recent communication state improves scheduling beyond static topology information.
+\end{enumerate}
+
+\section{Risks and Scope Control}
+
+The core project is successful if we characterize the DGX-1 topology, implement the FAST-inspired and topology-aware scheduling baselines, and measure their effect on dynamic All-to-All(v) traffic. Success does not depend on reinforcement learning outperforming the heuristic, dynamic expert migration, or multi-hop relaying.
+
+If full MoE integration is blocked by V100 software compatibility, synthetic or recorded traffic matrices will be used in a standalone communication benchmark. The same placement and scheduling framework also applies when only three GPUs are available.
+
+\section{Timeline}
+
+The project runs from October 7 through December 8, 2026.
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Weeks 1--2:} DGX-1 topology microbenchmarks, NCCL baseline, and synthetic All-to-All(v) generator.
+    \item \textbf{Weeks 3--4:} static placement methods and FAST-inspired one-to-one staging.
+    \item \textbf{Weeks 5--6:} topology-aware scheduling heuristic and controlled-skew experiments.
+    \item \textbf{Week 7:} optional dynamic-state/RL scheduler.
+    \item \textbf{Week 8:} MoE runtime integration, ablations, and stretch experiments if time permits.
+    \item \textbf{Week 9:} final evaluation, figures, and report.
+\end{itemize}
+
+\section{Conclusion}
+
+This project investigates whether lightweight online All-to-All(v) scheduling can exploit an asymmetric intra-server GPU topology without requiring expensive offline synthesis or a custom routing layer. The core comparison among NCCL, FAST-inspired staging, and topology-aware staging provides a complete networking study on its own, while learned adaptation, dynamic placement, and multi-hop relaying remain optional extensions.
+
+\begin{thebibliography}{00}
+
+\bibitem{fast}
+Y.~Lei, D.~Lee, L.~Zhao, \emph{et al.},
+``FAST: An Efficient Scheduler for All-to-All GPU Communication,''
+in \emph{Proc. USENIX Symposium on Networked Systems Design and Implementation (NSDI)}, 2026.
+
+\bibitem{sabre}
+C.~Wei and A.~Bhatele,
+``Skew-aware Adaptive All-to-allv Algorithms for Dynamic Deep Learning Workloads,''
+in \emph{Proc. 40th ACM International Conference on Supercomputing (ICS)}, 2026,
+pp.~450--462.
+
+\bibitem{nccl}
+NVIDIA,
+``NVIDIA Collective Communications Library (NCCL).''
+[Online]. Available: \url{https://developer.nvidia.com/nccl}
+
+\bibitem{dsmoe}
+S.~Rajbhandari, C.~Li, Z.~Yao, M.~Zhang, R.~Y.~Aminabadi,
+A.~A.~Awan, J.~Rasley, and Y.~He,
+``DeepSpeed-MoE: Advancing Mixture-of-Experts Inference and Training
+to Power Next-Generation AI Scale,''
+in \emph{Proc. 39th International Conference on Machine Learning (ICML)},
+vol.~162, pp.~18332--18346, 2022.
+
+\bibitem{sccl}
+Z.~Cai, Z.~Liu, S.~Maleki, M.~Musuvathi, T.~Mytkowicz, J.~Nelson,
+and O.~Saarikivi,
+``Synthesizing Optimal Collective Algorithms,''
+in \emph{Proc. ACM SIGPLAN Symposium on Principles and Practice of Parallel Programming (PPoPP)}, 2021.
+
+\bibitem{taccl}
+A.~Shah, V.~Chidambaram, M.~Cowan, \emph{et al.},
+``TACCL: Guiding Collective Algorithm Synthesis Using Communication Sketches,''
+in \emph{Proc. USENIX Symposium on Networked Systems Design and Implementation (NSDI)}, 2023.
+
+\bibitem{blink}
+G.~Wang, S.~Venkataraman, A.~Phanishayee, \emph{et al.},
+``Blink: Fast and Generic Collectives for Distributed ML,''
+in \emph{Proc. Conference on Machine Learning and Systems (MLSys)}, 2020.
+
+\bibitem{nvtags}
+NVIDIA,
+``NVIDIA Topology-Aware GPU Selection (NVTAGS).''
+[Online]. Available: \url{https://docs.nvidia.com/datacenter/nvtags/}
+
+\bibitem{dgx1}
+NVIDIA,
+``NVIDIA DGX-1 with Tesla V100 System Architecture,''
+White Paper, 2017.
+
+\end{thebibliography}
+
+\end{document}

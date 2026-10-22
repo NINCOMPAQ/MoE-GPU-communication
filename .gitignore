@@ -1,0 +1,45 @@
+# This checkout also contains the local Python/CUDA virtual environment.
+/bin/
+/include/
+/lib/
+/lib64
+/share/
+/pyvenv.cfg
+/.venv/
+/venv/
+
+# Credentials and machine-local state.
+.env
+.env.*
+!.env.example
+.ssh/
+.cache/
+*.pem
+*.key
+
+# Generated caches and build/runner scratch files.
+__pycache__/
+*.py[cod]
+*.log
+*.aux
+*.out
+*.lock
+*.pid
+
+# Downloaded model weights and generated result bundles stay on the DGX.
+*.safetensors
+*.bin
+*.ckpt
+*.pt
+*.pth
+!experiments/results/rl/agent-*.pt
+*.tar.gz
+*.tgz
+*.zip
+
+# Large raw inputs/traces/samples (>1 MiB). Compact summaries remain tracked.
+/experiments/results/mixtral/input-tokens.json
+/experiments/results/mixtral/trained-best.json
+/experiments/results/mixtral/trained-default.json
+/experiments/results/mixtral/rl-integration.json
+/experiments/results/rl/trained-traces.json

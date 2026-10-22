@@ -1,0 +1,35 @@
+{
+  "description": "Project artifacts retained on the DGX and excluded from Git; the external Hugging Face checkpoint cache and Python environment are also excluded.",
+  "files": [
+    {
+      "path": "experiments/complete-project.tar.gz",
+      "bytes": 4813954,
+      "sha256": "c8649ba21ebf66470e0baa34847a9c4247b28a45a05064d394620eef9271f6e2"
+    },
+    {
+      "path": "experiments/results/mixtral/input-tokens.json",
+      "bytes": 1926128,
+      "sha256": "e5f3c1c1ec5a18050fd5997b30daf0f403740722061f6bbfa9fc204bd47775df"
+    },
+    {
+      "path": "experiments/results/mixtral/rl-integration.json",
+      "bytes": 3079471,
+      "sha256": "75f2928678eb99a50d37eeb06ce20653c8f57f2555c55833661669dfcf41b8b2"
+    },
+    {
+      "path": "experiments/results/mixtral/trained-best.json",
+      "bytes": 2912047,
+      "sha256": "89b1fb39b3b6f33b2875ff3e128facc428ead7977143f42defbd7552fbe314f0"
+    },
+    {
+      "path": "experiments/results/mixtral/trained-default.json",
+      "bytes": 2912730,
+      "sha256": "f8f89aa6f5d5048954483f93fc6fb49b03550da0f611d853112510a6344b4bae"
+    },
+    {
+      "path": "experiments/results/rl/trained-traces.json",
+      "bytes": 2363888,
+      "sha256": "2057da0127e676f870d117d5a11f81949ba28731ebc4c84daf0cc3be3456d4f9"
+    }
+  ]
+}

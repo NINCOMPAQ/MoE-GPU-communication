@@ -1,0 +1,76 @@
+[
+  {
+    "n": 3,
+    "dataset": "evaluation-3-default",
+    "mapping": [
+      2,
+      3,
+      4
+    ],
+    "geomean_speedup_vs_default": 1.0
+  },
+  {
+    "n": 3,
+    "dataset": "evaluation-3-heuristic",
+    "mapping": [
+      7,
+      6,
+      4
+    ],
+    "geomean_speedup_vs_default": 1.9971369533114571
+  },
+  {
+    "n": 3,
+    "dataset": "evaluation-3-worst",
+    "mapping": [
+      2,
+      4,
+      5
+    ],
+    "geomean_speedup_vs_default": 1.0794125823262966
+  },
+  {
+    "n": 4,
+    "dataset": "evaluation-4-default",
+    "mapping": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "geomean_speedup_vs_default": 1.0
+  },
+  {
+    "n": 4,
+    "dataset": "evaluation-4-exhaustive",
+    "mapping": [
+      4,
+      7,
+      6,
+      5
+    ],
+    "geomean_speedup_vs_default": 2.3267375781689736
+  },
+  {
+    "n": 4,
+    "dataset": "evaluation-4-heuristic",
+    "mapping": [
+      4,
+      7,
+      5,
+      6
+    ],
+    "geomean_speedup_vs_default": 2.3782283630414227
+  },
+  {
+    "n": 4,
+    "dataset": "evaluation-4-worst",
+    "mapping": [
+      2,
+      5,
+      3,
+      4
+    ],
+    "geomean_speedup_vs_default": 1.0234567313764118
+  }
+]

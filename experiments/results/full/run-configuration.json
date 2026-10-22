@@ -1,0 +1,40 @@
+{
+  "candidate_gpus": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "max_gpus_per_job": 4,
+  "env": {
+    "NCCL_IB_DISABLE": "1",
+    "OMP_NUM_THREADS": "1"
+  },
+  "hardware": "dgxone",
+  "calibration_seed": 2026,
+  "evaluation_order_seed": 314159,
+  "placement_training_seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "evaluation_seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004
+  ],
+  "calibration_conditions": 297,
+  "main_conditions": 1890,
+  "transport_failure_log": "failed-ib-calibration.log"
+}

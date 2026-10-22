@@ -1,0 +1,36 @@
+{
+  "precondition": "both core pretrained runs complete before RL training",
+  "algorithm": "one-step contextual actor-critic, measured communication latency reward, gamma=0",
+  "actions": [
+    "nccl",
+    "birkhoff",
+    "topology"
+  ],
+  "seeds": [
+    11,
+    23,
+    47
+  ],
+  "variants": [
+    "history",
+    "static"
+  ],
+  "training_steps_per_seed_variant_placement": 2000,
+  "training_placements": [
+    "best",
+    "default"
+  ],
+  "training_input_trials": [
+    10,
+    11,
+    12
+  ],
+  "heldout_input_trials": [
+    20,
+    21,
+    22
+  ],
+  "heldout_replay_cases_per_placement": 200,
+  "full_model_deployment_seed": 11,
+  "full_model_deployment_seed_selection": "predeclared, not selected from held-out results"
+}

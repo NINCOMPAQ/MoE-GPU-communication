@@ -1,0 +1,15 @@
+{
+  "status": "complete",
+  "timestamp_utc": "2026-10-22T18:42:16.764465+00:00",
+  "standalone_verified_conditions": 3492,
+  "standalone_sequence_conditions": 0,
+  "core_pretrained_conditions": 108,
+  "rl_measured_training_actions": 24000,
+  "rl_heldout_verified_conditions": 3600,
+  "rl_pretrained_integration_conditions": 36,
+  "hardware_counter_status": "NVLink throughput reports N/A; pair achieved bandwidth measured",
+  "stretch_goals_not_required": [
+    "expert migration",
+    "explicit relays"
+  ]
+}
