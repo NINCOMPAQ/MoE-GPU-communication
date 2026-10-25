@@ -74,3 +74,7 @@ The candidate pool is GPUs 2–7; existing work on GPU 1 and GPU 0 graphics were
 NVLink hardware throughput counters were queried and return N/A; achieved per-pair/aggregate payload bandwidth is provided instead. Shared-host activity is not isolated, and input trials within jobs do not establish independent-day reproducibility. This is a custom reference PyTorch expert-parallel runtime, not an optimized serving-engine ceiling. The actual checkpoint, all trained experts, original top-2 routing, and real text inputs are used. No Mixtral training or fine-tuning is claimed.
 
 Dynamic expert migration and explicit multi-hop relays were designated stretch goals in the proposal and are not implemented. The optional RL extension requested by the user is implemented and measured. No claim is made that all possible topology-aware schedulers or learned policies behave like this implementation.
+
+## Completed follow-up experiments
+
+The [follow-up report](results/followup/SUMMARY.md) adds 342 verified actual pretrained-model conditions, 2,592 trained-route communication replay conditions, and 602 exact transport checks. It covers endpoint overlap, schedule reuse, larger batches, static capacity-aware expert placement under contention, routing-metadata gathering, and alternating ABBA placement repeats. The selected placement benefit persists; custom schedulers do not outperform same-placement NCCL overall. The original paper predates these follow-ups.

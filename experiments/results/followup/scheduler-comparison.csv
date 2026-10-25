@@ -1,0 +1,13 @@
+run,method,reference,geomean_speedup,wins,matched_inputs
+full-adaptive,birkhoff_cached,same-placement NCCL,0.9548700982096708,0,6
+full-adaptive,nccl_fastmeta,same-placement NCCL,1.0006733735484,4,6
+full-adaptive,topology_cached,same-placement NCCL,0.996724385976126,1,6
+full-adaptive-batches,birkhoff_cached,same-placement NCCL,0.9523722040950174,0,18
+full-adaptive-batches,nccl_fastmeta,same-placement NCCL,0.9998554098795182,11,18
+full-adaptive-batches,topology_cached,same-placement NCCL,0.9806315404943815,0,18
+full-ablation,birkhoff_cached,same-placement NCCL,0.873644991734822,0,18
+full-ablation,birkhoff_endpoint,same-placement NCCL,0.8610770094571859,0,18
+full-ablation,birkhoff_fenced,same-placement NCCL,0.685990902177993,0,18
+full-ablation,topology_cached,same-placement NCCL,0.9336653886707621,0,18
+full-ablation,topology_endpoint,same-placement NCCL,0.8865827553118668,0,18
+full-ablation,topology_fenced,same-placement NCCL,0.7989468607665978,0,18

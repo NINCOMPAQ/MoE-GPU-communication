@@ -43,3 +43,14 @@ __pycache__/
 /experiments/results/mixtral/trained-default.json
 /experiments/results/mixtral/rl-integration.json
 /experiments/results/rl/trained-traces.json
+
+# Follow-up raw samples stay on the DGX; compact summaries/reports are tracked.
+/experiments/results/followup/replay-*.json
+/experiments/results/followup/full-*.json
+
+# Publish small completed follow-up datasets and provenance.
+!/experiments/results/followup/full-*.json
+/experiments/results/followup/full-shared-ablation*.json
+/experiments/results/followup/partial-*.json
+/experiments/results/followup/STATUS.json
+/experiments/results/followup/transport-check.json

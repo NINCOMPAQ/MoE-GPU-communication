@@ -1,0 +1,773 @@
+{
+  "status": "complete",
+  "model": {
+    "repo_id": "mistralai/Mixtral-8x7B-v0.1",
+    "revision": "fc7ac94680e38d7348cfa806e51218e6273104b0",
+    "path": "/mnt/cst/dgxone/rwu3/jnatter/.cache/huggingface/hub/models--mistralai--Mixtral-8x7B-v0.1/snapshots/fc7ac94680e38d7348cfa806e51218e6273104b0",
+    "status": "downloaded"
+  },
+  "trained": true,
+  "mapping": [
+    2,
+    5,
+    6,
+    7
+  ],
+  "loading": {
+    "parameters_on_rank": 7242780672,
+    "loaded_tensors": 323,
+    "allocated_gib": 14.490745544433594
+  },
+  "dataset": {
+    "dataset": "Salesforce/wikitext",
+    "config": "wikitext-2-raw-v1",
+    "split": "test",
+    "text_sha256": "c5b5caea5bd655cb221545a484f2f0f59d35092a17a66840d7b9513d0b99687d",
+    "dataset_fingerprint": "a46124b21ac53738",
+    "tokenizer_revision": "fc7ac94680e38d7348cfa806e51218e6273104b0"
+  },
+  "results": [
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "topology_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        530.640585,
+        533.370125,
+        534.183363
+      ],
+      "tokens": 2048,
+      "tokens_s": 3839.7351182727,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.637353420257568,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "topology_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        536.922381
+      ],
+      "tokens": 2048,
+      "tokens_s": 3814.331591440961,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "nccl_fastmeta",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        530.654093,
+        536.708035,
+        530.840939
+      ],
+      "tokens": 2048,
+      "tokens_s": 3858.029495347569,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.637351989746094,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "nccl",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        531.525313,
+        529.514497,
+        531.298087
+      ],
+      "tokens": 2048,
+      "tokens_s": 3854.7099078864176,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.637353420257568,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "birkhoff_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        578.097279,
+        577.941297,
+        580.923577
+      ],
+      "tokens": 2048,
+      "tokens_s": 3542.6563562842857,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.637353420257568,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "birkhoff_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        577.395425
+      ],
+      "tokens": 2048,
+      "tokens_s": 3546.962638299394,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "topology_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        341.487249,
+        339.876111,
+        340.789934
+      ],
+      "tokens": 512,
+      "tokens_s": 1502.391793062761,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.528631210327148,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "topology_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        341.126645
+      ],
+      "tokens": 512,
+      "tokens_s": 1500.9088486770067,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "birkhoff_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        344.280154,
+        344.441861,
+        344.713128
+      ],
+      "tokens": 512,
+      "tokens_s": 1486.4627618534437,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.528631210327148,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "birkhoff_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        344.482403
+      ],
+      "tokens": 512,
+      "tokens_s": 1486.2878206292587,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "nccl_fastmeta",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        339.703492,
+        339.485858,
+        339.185952
+      ],
+      "tokens": 512,
+      "tokens_s": 1508.1629703703297,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.528629779815674,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "nccl",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        339.170848,
+        339.32022,
+        338.515034
+      ],
+      "tokens": 512,
+      "tokens_s": 1509.5636992952886,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.528631210327148,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "birkhoff_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        575.870183,
+        569.856063,
+        568.459622
+      ],
+      "tokens": 2048,
+      "tokens_s": 3593.8899890234215,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.621049404144287,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "birkhoff_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        561.793463
+      ],
+      "tokens": 2048,
+      "tokens_s": 3645.4678362820323,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "nccl_fastmeta",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        527.521725,
+        524.536682,
+        526.860181
+      ],
+      "tokens": 2048,
+      "tokens_s": 3887.179319782377,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.621047973632812,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "topology_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        528.288428,
+        529.597848,
+        530.99103
+      ],
+      "tokens": 2048,
+      "tokens_s": 3867.0852000894083,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.621049404144287,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "topology_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        531.130589
+      ],
+      "tokens": 2048,
+      "tokens_s": 3855.9255339744705,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "nccl",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        525.152341,
+        527.656736,
+        527.659083
+      ],
+      "tokens": 2048,
+      "tokens_s": 3881.311201530837,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.621049404144287,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "topology_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        339.930194,
+        340.565492,
+        340.735658
+      ],
+      "tokens": 512,
+      "tokens_s": 1503.381910460852,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.533666610717773,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "topology_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        332.707545
+      ],
+      "tokens": 512,
+      "tokens_s": 1538.8890564534688,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "nccl_fastmeta",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        339.633782,
+        338.325677,
+        338.469665
+      ],
+      "tokens": 512,
+      "tokens_s": 1512.6909526737054,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.533665180206299,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "nccl",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        338.928091,
+        338.740339,
+        339.274324
+      ],
+      "tokens": 512,
+      "tokens_s": 1510.6449232028986,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.533666610717773,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "birkhoff_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        343.316734,
+        343.005452,
+        342.435446
+      ],
+      "tokens": 512,
+      "tokens_s": 1492.6876439270127,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.533666610717773,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 1,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "birkhoff_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        350.530743
+      ],
+      "tokens": 512,
+      "tokens_s": 1460.6422124863382,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "birkhoff_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        563.784277,
+        578.375696,
+        568.756946
+      ],
+      "tokens": 2048,
+      "tokens_s": 3600.8351447895993,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.616445064544678,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "birkhoff_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        575.899113
+      ],
+      "tokens": 2048,
+      "tokens_s": 3556.1784239108556,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "topology_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        529.417111,
+        526.785793,
+        527.137955
+      ],
+      "tokens": 2048,
+      "tokens_s": 3885.130980560866,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.616445064544678,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "topology_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        531.352903
+      ],
+      "tokens": 2048,
+      "tokens_s": 3854.3122441546166,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "nccl",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        527.664937,
+        527.140529,
+        527.844409
+      ],
+      "tokens": 2048,
+      "tokens_s": 3881.250877960079,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.616445064544678,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 2,
+      "batch_per_rank": 1,
+      "sequence_length": 512,
+      "method": "nccl_fastmeta",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        528.21858,
+        527.869444,
+        527.122169
+      ],
+      "tokens": 2048,
+      "tokens_s": 3879.7472050683805,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.616443634033203,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "nccl",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        339.128367,
+        339.770858,
+        338.884488
+      ],
+      "tokens": 512,
+      "tokens_s": 1509.752795170921,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.529394149780273,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "birkhoff_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        343.985302,
+        343.686642,
+        341.817812
+      ],
+      "tokens": 512,
+      "tokens_s": 1489.7291236591034,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.529394149780273,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "birkhoff_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        343.511062
+      ],
+      "tokens": 512,
+      "tokens_s": 1490.490574070654,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "topology_cached",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        340.33067,
+        339.496481,
+        340.608448
+      ],
+      "tokens": 512,
+      "tokens_s": 1504.4192167576316,
+      "cache_hits": 192,
+      "cache_misses": 0,
+      "peak_gib": 14.529394149780273,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "topology_cached",
+      "cache_state": "cold_call",
+      "samples_ms": [
+        340.434446
+      ],
+      "tokens": 512,
+      "tokens_s": 1503.9606186032067,
+      "verified": true
+    },
+    {
+      "phase": "prefill",
+      "trial": 0,
+      "batch_per_rank": 1,
+      "sequence_length": 128,
+      "method": "nccl_fastmeta",
+      "cache_state": "repeated_input",
+      "samples_ms": [
+        339.15367,
+        338.302291,
+        338.576152
+      ],
+      "tokens": 512,
+      "tokens_s": 1512.2151899227683,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "peak_gib": 14.529392719268799,
+      "relative_logits_error": 0.0,
+      "argmax_agreement": 1.0,
+      "verified": true
+    }
+  ],
+  "verification": [
+    {
+      "kind": "reference_policy",
+      "fresh_independent_HF_check": false,
+      "reason": "Shared-memory run uses prior independent pretrained validation and current NCCL logits as its reference"
+    },
+    {
+      "kind": "HF_layer_reference",
+      "by_rank": [
+        [],
+        [],
+        [],
+        []
+      ]
+    },
+    {
+      "kind": "contention_snapshot",
+      "trial": 1,
+      "batch": 1,
+      "length": 512,
+      "gpus": "0, 14438, 18057, 100\n1, 0, 32495, 0\n2, 29940, 2555, 99\n3, 14438, 18057, 99\n4, 14438, 18057, 100\n5, 29998, 2497, 95\n6, 30166, 2329, 96\n7, 29686, 2809, 94\n"
+    },
+    {
+      "kind": "contention_snapshot",
+      "trial": 2,
+      "batch": 1,
+      "length": 128,
+      "gpus": "0, 14438, 18057, 100\n1, 0, 32495, 0\n2, 30296, 2199, 99\n3, 14438, 18057, 99\n4, 14438, 18057, 100\n5, 29978, 2517, 90\n6, 30146, 2349, 95\n7, 29666, 2829, 95\n"
+    },
+    {
+      "kind": "contention_snapshot",
+      "trial": 0,
+      "batch": 1,
+      "length": 512,
+      "gpus": "0, 14438, 18057, 100\n1, 0, 32495, 0\n2, 29980, 2515, 99\n3, 14438, 18057, 99\n4, 14438, 18057, 100\n5, 29998, 2497, 91\n6, 30166, 2329, 96\n7, 29686, 2809, 96\n"
+    },
+    {
+      "kind": "contention_snapshot",
+      "trial": 1,
+      "batch": 1,
+      "length": 128,
+      "gpus": "0, 14438, 18057, 100\n1, 0, 32495, 0\n2, 30216, 2279, 99\n3, 14438, 18057, 99\n4, 14438, 18057, 100\n5, 29978, 2517, 97\n6, 30146, 2349, 98\n7, 29666, 2829, 89\n"
+    },
+    {
+      "kind": "contention_snapshot",
+      "trial": 2,
+      "batch": 1,
+      "length": 512,
+      "gpus": "0, 14438, 18057, 100\n1, 0, 32495, 0\n2, 29980, 2515, 99\n3, 14438, 18057, 99\n4, 14438, 18057, 100\n5, 29998, 2497, 88\n6, 30166, 2329, 91\n7, 29686, 2809, 91\n"
+    },
+    {
+      "kind": "contention_snapshot",
+      "trial": 0,
+      "batch": 1,
+      "length": 128,
+      "gpus": "0, 14438, 18057, 100\n1, 0, 32495, 0\n2, 30204, 2291, 100\n3, 14438, 18057, 99\n4, 14438, 18057, 100\n5, 29978, 2517, 93\n6, 30146, 2349, 94\n7, 29666, 2829, 95\n"
+    }
+  ],
+  "cache_entries": 1024,
+  "method_definitions": {
+    "nccl": "NCCL all_to_all_single",
+    "birkhoff_fenced": "strict global stages",
+    "topology_fenced": "strict global stages",
+    "birkhoff_endpoint": "endpoint-ordered stages with overlap",
+    "topology_endpoint": "endpoint-ordered stages with overlap",
+    "birkhoff_cached": "endpoint-ordered stages with overlap",
+    "topology_cached": "endpoint-ordered stages with overlap"
+  },
+  "adaptive_placement": true,
+  "placement_description": "One expert on rank 0; three/two/two rotate across ranks 1\u20133 by layer"
+}

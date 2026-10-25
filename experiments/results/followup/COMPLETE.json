@@ -1,0 +1,145 @@
+{
+  "status": "complete",
+  "full_pretrained_conditions": 342,
+  "trained_route_replay_conditions": 2592,
+  "exact_transport_checks": 602,
+  "expected_runs": {
+    "full-adaptive": 36,
+    "full-adaptive-batches": 108,
+    "full-ablation": 162,
+    "full-placement-0": 9,
+    "full-placement-1": 9,
+    "full-placement-2": 9,
+    "full-placement-3": 9
+  },
+  "files": {
+    "experiments/results/followup/STATUS.json": {
+      "bytes": 216,
+      "sha256": "74ff2065b0b28d10c5de77cd231f8ce623b481192b6aa46ac9a90d09a7508f09"
+    },
+    "experiments/results/followup/full-ablation-admission.json": {
+      "bytes": 906,
+      "sha256": "9b0161ddad5b391de3497aec94e43b4cfec2742f51838833227a7fc7e8f09ce1"
+    },
+    "experiments/results/followup/full-ablation-source.json": {
+      "bytes": 751,
+      "sha256": "231be96232427ed146b583c94b5016ec4135fea2ac64ad5618ff8bd940c66943"
+    },
+    "experiments/results/followup/full-ablation.json": {
+      "bytes": 85225,
+      "sha256": "561d82762d51aba2615bfc60f4e3a209a21425d8eed4fa28a54ee21678acf182"
+    },
+    "experiments/results/followup/full-adaptive-admission.json": {
+      "bytes": 911,
+      "sha256": "278ab5331604ff50ed858dcfaf333c0e74d9057e91bb5f1eba3d760d6471ab3c"
+    },
+    "experiments/results/followup/full-adaptive-batches-admission.json": {
+      "bytes": 911,
+      "sha256": "278ab5331604ff50ed858dcfaf333c0e74d9057e91bb5f1eba3d760d6471ab3c"
+    },
+    "experiments/results/followup/full-adaptive-batches-source.json": {
+      "bytes": 751,
+      "sha256": "a3e5f639f1f1ce11031cd93a81fdd72cbd68ff27b3a44d2ce3547f06222a71be"
+    },
+    "experiments/results/followup/full-adaptive-batches.json": {
+      "bytes": 55017,
+      "sha256": "2967e3f92f33872595602a653504a56dfa2ebcd6b3b49b61e0764785f691c413"
+    },
+    "experiments/results/followup/full-adaptive-source.json": {
+      "bytes": 751,
+      "sha256": "023358338b3546a7ead5403e2ceca44b317af553ed399fcebabe5b836301d838"
+    },
+    "experiments/results/followup/full-adaptive.json": {
+      "bytes": 19544,
+      "sha256": "4a9c2ccc5cba082fb59b378a3f63912699da9e575c6e57703cf8cd1e67889846"
+    },
+    "experiments/results/followup/full-placement-0-admission.json": {
+      "bytes": 890,
+      "sha256": "2ffa45e933fee88978da09378f023217d7d7500e7b43e5c307eb55284668c37e"
+    },
+    "experiments/results/followup/full-placement-0-source.json": {
+      "bytes": 751,
+      "sha256": "231be96232427ed146b583c94b5016ec4135fea2ac64ad5618ff8bd940c66943"
+    },
+    "experiments/results/followup/full-placement-0.json": {
+      "bytes": 11186,
+      "sha256": "3d7a1292fc97c0e61158645105759ff3282379cae33ef7c9d25e0a46f957caca"
+    },
+    "experiments/results/followup/full-placement-1-admission.json": {
+      "bytes": 890,
+      "sha256": "6904c22759d525ef7a29344566bed587ac1faa746a5fa95ebcbc2e0d08cd5071"
+    },
+    "experiments/results/followup/full-placement-1-source.json": {
+      "bytes": 751,
+      "sha256": "231be96232427ed146b583c94b5016ec4135fea2ac64ad5618ff8bd940c66943"
+    },
+    "experiments/results/followup/full-placement-1.json": {
+      "bytes": 11177,
+      "sha256": "d1bde1bb7d159e3fef2be257b26e67f8bbb5394b1bf6a5429b3513f67385a1e3"
+    },
+    "experiments/results/followup/full-placement-2-admission.json": {
+      "bytes": 890,
+      "sha256": "6904c22759d525ef7a29344566bed587ac1faa746a5fa95ebcbc2e0d08cd5071"
+    },
+    "experiments/results/followup/full-placement-2-source.json": {
+      "bytes": 751,
+      "sha256": "231be96232427ed146b583c94b5016ec4135fea2ac64ad5618ff8bd940c66943"
+    },
+    "experiments/results/followup/full-placement-2.json": {
+      "bytes": 11173,
+      "sha256": "232f65b2fc6e2a8342f055bd53956fc0f475545fffca07c0a4a9117f70871679"
+    },
+    "experiments/results/followup/full-placement-3-admission.json": {
+      "bytes": 890,
+      "sha256": "2ffa45e933fee88978da09378f023217d7d7500e7b43e5c307eb55284668c37e"
+    },
+    "experiments/results/followup/full-placement-3-source.json": {
+      "bytes": 751,
+      "sha256": "231be96232427ed146b583c94b5016ec4135fea2ac64ad5618ff8bd940c66943"
+    },
+    "experiments/results/followup/full-placement-3.json": {
+      "bytes": 11187,
+      "sha256": "c93e24c8e8f9d6ee902c390c7f06a601940a387173f8d2ee18c2d5a42f6d6fcb"
+    },
+    "experiments/results/followup/full-shared-ablation-admission.json": {
+      "bytes": 910,
+      "sha256": "e9bcc131bc5b716f45190069e84e0a430893032127d9b7a267549f84e316d759"
+    },
+    "experiments/results/followup/full-shared-ablation-source.json": {
+      "bytes": 637,
+      "sha256": "61d09f83174157806af2e6251dd82aa132db807aaa9526b9653fd0a31d30183b"
+    },
+    "experiments/results/followup/full-shared-ablation.json": {
+      "bytes": 10678,
+      "sha256": "04f5f27c74159904ae46232fcbee5ef9ec3b7b0e3cf33835390ed7569913fd28"
+    },
+    "experiments/results/followup/partial-shared-ablation.json": {
+      "bytes": 10752,
+      "sha256": "1e1dc3b9d2886c110dad8dd491b84dcf74e5486af3b13ada95c692778730a2f4"
+    },
+    "experiments/results/followup/replay-three.json": {
+      "bytes": 2244515,
+      "sha256": "30f029f6c13213d72d6ebcf7d913e45e1fe914adbdb261079649d36b440d92ec"
+    },
+    "experiments/results/followup/transport-check-3.json": {
+      "bytes": 324,
+      "sha256": "ba48ea47e53f26e0d4d7b1fa9bb54162af1852e79edd531613272447ef159a32"
+    },
+    "experiments/results/followup/transport-check-4-admission.json": {
+      "bytes": 912,
+      "sha256": "6ad4cd78780157db2754bb87f9a511aa56621cb53b122a02ec7a7b0f8b5c2f2a"
+    },
+    "experiments/results/followup/transport-check-4-source.json": {
+      "bytes": 637,
+      "sha256": "2a3e3fb9e7e625c4ba9f0363e8fb42d16ed59b0e00a3894b6be723481df5b70a"
+    },
+    "experiments/results/followup/transport-check-4.json": {
+      "bytes": 331,
+      "sha256": "ae96b8439eab6c1788a2145ea19de0f0ebb66795b72df739bc8da53053b3cb96"
+    },
+    "experiments/results/followup/transport-check.json": {
+      "bytes": 324,
+      "sha256": "ba48ea47e53f26e0d4d7b1fa9bb54162af1852e79edd531613272447ef159a32"
+    }
+  }
+}

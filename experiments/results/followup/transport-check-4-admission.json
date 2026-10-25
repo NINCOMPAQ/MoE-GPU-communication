@@ -1,0 +1,59 @@
+{
+  "mapping": [
+    3,
+    5,
+    6,
+    7
+  ],
+  "shared": true,
+  "inventory": [
+    {
+      "gpu": 0,
+      "memory_mib": 19491,
+      "utilization": 90,
+      "free_mib": 13004
+    },
+    {
+      "gpu": 1,
+      "memory_mib": 23420,
+      "utilization": 77,
+      "free_mib": 9075
+    },
+    {
+      "gpu": 2,
+      "memory_mib": 18251,
+      "utilization": 69,
+      "free_mib": 14244
+    },
+    {
+      "gpu": 3,
+      "memory_mib": 6066,
+      "utilization": 66,
+      "free_mib": 26429
+    },
+    {
+      "gpu": 4,
+      "memory_mib": 18248,
+      "utilization": 99,
+      "free_mib": 14247
+    },
+    {
+      "gpu": 5,
+      "memory_mib": 1,
+      "utilization": 0,
+      "free_mib": 32494
+    },
+    {
+      "gpu": 6,
+      "memory_mib": 1,
+      "utilization": 0,
+      "free_mib": 32494
+    },
+    {
+      "gpu": 7,
+      "memory_mib": 1,
+      "utilization": 0,
+      "free_mib": 32494
+    }
+  ]
+}

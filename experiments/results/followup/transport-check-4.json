@@ -1,0 +1,22 @@
+{
+  "status": "complete",
+  "mapping": [
+    3,
+    5,
+    6,
+    7
+  ],
+  "cases": 43,
+  "methods": [
+    "nccl",
+    "birkhoff_fenced",
+    "topology_fenced",
+    "birkhoff_endpoint",
+    "topology_endpoint",
+    "birkhoff_cached",
+    "topology_cached"
+  ],
+  "checks": 301,
+  "exact_integer_payloads": true,
+  "passed": true
+}
