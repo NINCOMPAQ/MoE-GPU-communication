@@ -1,0 +1,8 @@
+{
+  "experiments/results/followup/full-placement-0.json": "3d7a1292fc97c0e61158645105759ff3282379cae33ef7c9d25e0a46f957caca",
+  "experiments/results/followup/full-placement-1.json": "d1bde1bb7d159e3fef2be257b26e67f8bbb5394b1bf6a5429b3513f67385a1e3",
+  "experiments/results/followup/full-placement-2.json": "232f65b2fc6e2a8342f055bd53956fc0f475545fffca07c0a4a9117f70871679",
+  "experiments/results/followup/full-placement-3.json": "c93e24c8e8f9d6ee902c390c7f06a601940a387173f8d2ee18c2d5a42f6d6fcb",
+  "experiments/results/followup/full-ablation.json": "561d82762d51aba2615bfc60f4e3a209a21425d8eed4fa28a54ee21678acf182",
+  "experiments/results/followup/full-adaptive-batches.json": "2967e3f92f33872595602a653504a56dfa2ebcd6b3b49b61e0764785f691c413"
+}

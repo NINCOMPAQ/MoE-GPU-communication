@@ -2,6 +2,7 @@
 
 Topology-aware communication experiments using the **pretrained Hugging Face Mixtral 8x7B** checkpoint on four V100-SXM2-32GB GPUs, plus supporting three/four-rank network benchmarks and a measured RL scheduling extension.
 
+- [Plots for project discussion (PNG, vector figures, and a three-page PDF)](experiments/results/presentation/README.md)
 - [Completed follow-up experiments: adaptive placement, batch sweeps, ABBA repeats](experiments/results/followup/SUMMARY.md)
 - [Final results](experiments/FINAL_REPORT.md)
 - [Compiled research paper](experiments/results/project-results.pdf) and [editable LaTeX](experiments/results/project-results.tex)
