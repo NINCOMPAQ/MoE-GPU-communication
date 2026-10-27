@@ -138,7 +138,10 @@ tex=tex.replace(r'\section{Limits and interpretation}',section+r'\section{Limits
 # Paths are relative to the result root where the combined paper is compiled.
 tex=tex.replace('{trained-throughput.pdf}','{mixtral/trained-throughput.pdf}').replace('{trained-communication.pdf}','{mixtral/trained-communication.pdf}')
 tex=tex.replace('Learned policies, migration, and explicit relays remain optional, unimplemented extensions.','The measured RL extension is reported above; migration and explicit relays remain unimplemented stretch goals.')
-Path('experiments/results/project-results.tex').write_text(tex)
+paper=Path('experiments/results/project-results.tex')
+# Preserve the integrated manuscript; legacy synthesis predates follow-up results.
+if not paper.exists() or not paper.read_text().startswith('% Integrated manuscript:'):
+    paper.write_text(tex)
 for directory,filename in [('experiments/results/full','results-paper.tex'),('experiments/results/mixtral','pretrained-results.tex'),('experiments/results','project-results.tex')]:
     with open(Path(directory)/'paper-build-final.log','w') as log:
         for _ in range(2):subprocess.run(['pdflatex','-interaction=nonstopmode','-halt-on-error',filename],cwd=directory,stdout=log,stderr=subprocess.STDOUT,check=True)

@@ -23,3 +23,7 @@ nohup setsid bin/python experiments/followup/run.py >> experiments/results/follo
 Check availability before launching the direct commands. The queue automatically analyzes completed data and keeps pending four-GPU tests separate. Its status must say complete before claiming that the full follow-up finished. Cache hits, timing samples, errors, and source hashes are recorded. Scripts use the existing downloaded pretrained checkpoint and real WikiText token stream; large inputs/raw outputs remain on the DGX.
 
 Adaptive follow-up: `adaptive_runtime.py` retains all pretrained FP16 weights and top-2 routing. A constrained rank owns expert 0 in every layer; the other ranks rotate ownership of three/two/two experts. NCCL and candidates use identical ownership. `nccl_fastmeta` tests one contiguous routing-count gather and host copy. Full-model outputs are checked against the same-placement NCCL reference; fresh independent HF layer validation is explicitly skipped for these runs. Contention snapshots are retained per input block. Larger adaptive batches run automatically before the original idle-device studies.
+
+## Integrated paper
+
+The [combined paper](../results/project-results.pdf) integrates the original study and follow-ups. Rebuild its compact figures and PDF with `bin/python experiments/followup/build_paper.py`. The LaTeX source is maintained in `experiments/results/project-results.tex`; the legacy RL finalizer preserves this integrated source. Building requires Matplotlib, NumPy, and a working `pdflatex` installation and performs no GPU experiments.
