@@ -1,4 +1,4 @@
-% Integrated manuscript: maintained independently of legacy report generators.
+% Integrated project manuscript (CS8027). Compiled by experiments/followup/build_paper.py.
 \documentclass[10pt,twocolumn]{article}
 \usepackage[margin=0.75in]{geometry}
 \usepackage{graphicx,amsmath,url}
@@ -8,27 +8,94 @@
 \newenvironment{resultfigure}{\par\medskip\noindent\begin{minipage}{\columnwidth}\def\@captype{figure}\centering}{\end{minipage}\par\medskip}
 \makeatother
 \title{Topology-Aware Scheduling for Dynamic Mixture-of-Experts Communication on a DGX-1}
-\author{Research project experiment report}
-\date{October 27, 2026}
+\author{Joseph Natter \and Fahim Irfan\\Department of Computer Science, Kennesaw State University}
+\date{December 2026}
 \begin{document}
 \maketitle
+
 \begin{abstract}
-We study placement and communication scheduling for actual pretrained Mixtral 8$\times$7B inference on four V100 GPUs of a shared DGX-1. The experiment preserves all 32 layers, all eight trained experts per layer, and the original top-2 router. A standalone network study supplies a topology cost model; full-model measurements then separate placement gains from scheduler overhead. An alternating A--B--B--A placement repeat increases NCCL prompt throughput from 7,499 to 9,094 tokens/s at 1,024 tokens/GPU (21.3\%), and by 20.1\% at batch two. Removing global stage barriers and caching schedules improve custom staged methods, but they do not outperform same-placement NCCL overall. Capacity-aware expert ownership enables full FP16 inference under recorded contention, while a contiguous metadata gather is effectively tied with NCCL. The study includes 486 full-model conditions across original, learned-policy, and follow-up experiments; 342 are new follow-up conditions. Prompt processing, cached decoding, and communication-only replay are reported separately. The result supports topology-aware placement in this custom PyTorch runtime, rather than a claim that custom staging or learned scheduling improves on NCCL.
+Expert-parallel Mixture-of-Experts (MoE) inference generates skewed, input-dependent All-to-All(v) traffic between GPUs. Recent schedulers such as FAST decompose this traffic into one-to-one stages but treat the links inside a server as uniform. That assumption does not hold on an NVIDIA DGX-1, whose V100 GPUs are joined by an asymmetric hybrid cube-mesh. We ask whether this asymmetry can be exploited, either by choosing which GPUs host which ranks (placement) or by ordering transfers per call (scheduling). We first calibrate a pairwise cost model and evaluate placement and scheduling on synthetic traffic. We then run actual pretrained Mixtral 8$\times$7B inference on four V100s, with all 32 layers, all eight trained experts per layer, and the original top-2 router. Placement is the clear positive result. With identical NCCL code, a topology-selected GPU mapping raises prompt throughput from 7,499 to 9,094 tokens/s at 1,024 tokens per GPU (21.3\%) in an alternating A--B--B--A repeat, and by 20.1\% at batch two. Per-call scheduling is not. Removing global stage barriers and caching schedules bring custom staging to 0.93$\times$ of same-placement NCCL, but no variant beats NCCL overall. A learned contextual policy learns to select NCCL but pays its decision cost. Capacity-aware expert ownership allows full FP16 inference on GPUs with partial memory occupied by other jobs. Across the study we measure 486 full-model conditions, supported by more than 9,000 communication-only conditions.
 \end{abstract}
-\section{Research questions and study structure}
-The proposal asks whether heterogeneous NVLink and system paths on a DGX-1 can be exploited by lightweight MoE communication scheduling. We distinguish three questions: (1) does choosing the GPU mapping improve the same communication backend, (2) do custom transfer schedules improve inference on a fixed mapping after their overhead, and (3) can expert ownership adapt to shared capacity without changing the pretrained model?
 
-The evidence proceeds from calibration and standalone communication to pretrained inference, followed by implementation ablations, an alternating-order placement repeat, and capacity-aware execution. A bounded learned-policy experiment tests whether choosing among the existing backends helps after decision overhead. The strongest positive result is placement; scheduler comparisons retain their regressions. Communication replay helps diagnose costs but never substitutes for full-model throughput.
+\section{Introduction}
+Mixture-of-Experts (MoE) layers grow model capacity while activating only a few experts for each token~\cite{shazeer,gshard,switch}. When the experts of a layer are distributed across GPUs (expert parallelism), every MoE layer performs two collective exchanges: a \emph{dispatch} that sends each token to the GPUs holding its selected experts, and a \emph{combine} that returns the results~\cite{gshard,dsmoe,tutel}. Because different GPU pairs exchange different amounts of data, both exchanges are All-to-All(v) operations. Their traffic is \emph{skewed}: popular experts attract disproportionate load, so the GPUs hosting them finish late while the others wait. It is also \emph{dynamic}: which experts are popular changes with every input and every layer, so a schedule must be recomputed for each exchange within microseconds. These exchanges are expensive. Prior studies report that MoE All-to-All can consume 30--55\% of training time~\cite{fast}.
 
-\section{Topology calibration and standalone core study}
-The candidate pool is GPUs 2--7. Three calibration jobs cover all 30 directed pairs with six message sizes from 1 KiB to 16 MiB and selected concurrent full one-to-one permutations, totaling 297 verified conditions. Each uses four warmups and 20 timed repetitions. Nonnegative latency/byte fits provide the scheduler cost model; empirical stage inflation uses selected measured concurrent edge sets. Held-out message sizes on a subset of pairs give median absolute relative prediction errors of 5.6\% for pairs and 10.8\% for concurrent stages. These are model diagnostics, not throughput improvements. NVLink hardware throughput counters were probed and return N/A; achieved pair bandwidth is measured instead.
+FAST~\cite{fast} schedules such traffic online by decomposing it into balanced one-to-one stages with a Birkhoff--von Neumann decomposition~\cite{birkhoff}, and SABRE~\cite{sabre} selects All-to-All(v) algorithms according to measured skew. Both mainly target the slower scale-out network between servers and treat the scale-up fabric inside a server as fast and nearly uniform. FAST notes that this simplification may be less suitable for asymmetric scale-up topologies such as V100 systems.
+
+Our testbed is exactly such a system. In an eight-GPU DGX-1~\cite{dgx1}, a GPU pair may be connected by two NVLinks, one NVLink, or no direct NVLink at all, and measured pairwise bandwidths differ accordingly~\cite{li-interconnect}. Two schedules or GPU mappings that are equivalent under a uniform model can therefore have very different costs. Asymmetry also makes \emph{contention} worse. When several GPUs send at once, one overloaded receiver or one slow PCIe path can hold up the whole exchange, because every rank waits for the last transfer to finish. The machine is also shared, so each experiment is limited to three or four of the eight GPUs. Choosing that subset and assigning ranks to it becomes part of the problem.
+
+The project asks whether FAST-style dynamic All-to-All(v) scheduling can be made topology-aware for an asymmetric intra-server fabric without losing the low online overhead that changing MoE traffic requires. We split this into three questions:
+\begin{enumerate}
+\item \textbf{Placement.} With the communication backend held fixed, does a topology-aware rank-to-GPU mapping improve throughput?
+\item \textbf{Scheduling.} With the mapping held fixed, do custom FAST-inspired or topology-aware transfer schedules improve end-to-end inference after their own overhead is charged? Can a lightweight learned policy choose among backends profitably?
+\item \textbf{Capacity.} Can expert ownership adapt to the memory left by other jobs on a shared machine without changing the pretrained model?
+\end{enumerate}
+
+We answer these questions in four phases. Each phase builds on the previous one. (i) A standalone network study calibrates a pairwise cost model and evaluates placement and scheduling on synthetic traffic (Sections~\ref{sec:testbed}--\ref{sec:standalone}). (ii) The same methods run inside an expert-parallel runtime for pretrained Mixtral 8$\times$7B~\cite{mixtral} (Sections~\ref{sec:runtime}--\ref{sec:mixtral}). (iii) Follow-up experiments repeat the placement comparison in alternating order and remove scheduler overheads identified in phase (ii) (Section~\ref{sec:followup}). Capacity-aware expert ownership is evaluated under contention (Section~\ref{sec:capacity}). (iv) A learned scheduling policy is trained and deployed on actual GPU communication rewards (Section~\ref{sec:rl}).
+
+The results support topology-aware \emph{placement}, but not topology-aware per-call \emph{scheduling} in our PyTorch runtime. A selected mapping improves NCCL prompt throughput by about 21\% at long prompts. This holds in the original runs and in an alternating-order repeat. Every custom staging variant, including the learned policy, remains slower than NCCL on the same mapping. Most of the gap comes from host-side planning, metadata and synchronization overheads, not from the transfer order itself. We report these negative scheduling results as findings.
+
+\section{Background and related work}\label{sec:related}
+\paragraph{MoE and expert parallelism.} In a dense model, every token passes through the same large feed-forward network, so all its weights are used for every token. An MoE layer replaces that network with several smaller \emph{experts} and a learned router that sends each token to only a few of them. Mixtral, for example, uses 2 of its 8 experts per token. Sparsely gated MoE layers~\cite{shazeer} were scaled to very large models with expert parallelism in GShard~\cite{gshard} and Switch Transformer~\cite{switch}. DeepSpeed-MoE~\cite{dsmoe} and Tutel~\cite{tutel} optimize the resulting training and inference systems, including the All-to-All exchanges. Mixtral 8$\times$7B~\cite{mixtral} is an openly released decoder with eight experts per layer and top-2 routing. Its trained router produces the realistic, skewed traffic used in this study.
+
+\paragraph{Dynamic All-to-All(v) scheduling.} FAST~\cite{fast} is our primary scheduling reference. It applies Birkhoff's decomposition~\cite{birkhoff} to split a traffic matrix into one-to-one transfer stages in polynomial time, which makes per-call scheduling practical for changing MoE traffic. SABRE~\cite{sabre} classifies each All-to-All(v) call by a skew metric at runtime and dispatches it to a suited algorithm. NCCL~\cite{nccl} provides the default collective implementation and serves as our no-custom-scheduling baseline.
+
+\paragraph{Birkhoff staging by example.} Table~\ref{tab:bvn} shows a three-endpoint example in the style of FAST~\cite{fast}. Suppose each endpoint may exchange with only one partner at a time, which avoids incast and receiver contention. Then no schedule can finish faster than the largest total that any endpoint must send or receive. Here that bound is 8 units, set by endpoints A and C. Birkhoff's theorem~\cite{birkhoff} guarantees that the (padded) traffic matrix can be split into permutation \emph{stages}. In each stage, every endpoint has exactly one partner and all transfers carry the same amount. In the example, stage~1 sends 5 units along A$\to$B, B$\to$C and C$\to$A. Stage~2 sends 2 units along A$\to$C, B$\to$A and C$\to$B. Stage~3 sends the remaining unit along A$\to$B and C$\to$A, while B is already done. The total time is $5+2+1=8$, which matches the bound: A and C are busy throughout and there are no conflicts. This optimality argument assumes that every link has the same speed. On a DGX-1 that assumption fails, which motivates this project.
+
+\begin{table}[t]\centering\small
+\begin{tabular}{lrrrr}\hline
+From & to A & to B & to C & Total\\\hline
+A & -- & 6 & 2 & \textbf{8}\\
+B & 2 & -- & 5 & 7\\
+C & 6 & 2 & -- & \textbf{8}\\\hline
+\end{tabular}
+\caption{Example traffic matrix (units of data). Birkhoff staging finishes in 8 units, the largest per-endpoint total, if all links are equally fast.}\label{tab:bvn}
+\end{table}
+
+\paragraph{Topology-aware collectives and placement.} SCCL~\cite{sccl} and TACCL~\cite{taccl} synthesize collective algorithms for a given topology, including DGX-1-class systems. Blink~\cite{blink} builds spanning-tree collectives that exploit heterogeneous GPU links. These are largely offline techniques and are not designed to produce a new schedule for every MoE traffic matrix. NVIDIA NVTAGS~\cite{nvtags} profiles application communication and maps logical ranks onto well-connected GPUs. Our static placement follows the same principle. Because our search space is small, we can also score every mapping exhaustively.
+
+\section{Testbed and topology characterization}\label{sec:testbed}
+\paragraph{Hardware and software.} All experiments run on a shared eight-GPU DGX-1 with V100-SXM2-32GB GPUs~\cite{dgx1}. GPU~1 hosted other users' work and GPU~0 held graphics contexts, so the candidate pool is GPUs 2--7. Each process group uses three or four of them. Jobs check device availability before launch but cannot reserve the host or fabric. All jobs set \texttt{NCCL\_IB\_DISABLE=1}, because the default transport triggered an InfiniBand protection error. The tested configuration is therefore defined by the local NCCL paths and the recorded software versions, and the results are conditional on it. The implementation uses PyTorch~\cite{pytorch} distributed with the NCCL backend.
+
+\paragraph{Calibration.} For a message of $x$ bytes from physical GPU $u$ to $v$, we use a linear latency/bandwidth model
+\begin{equation}
+d_{uv}(x)=\alpha_{uv}+\frac{x}{B_{uv}},
+\end{equation}
+fitted by nonnegative least squares. Three calibration jobs cover all 30 directed pairs in the pool, six message sizes from 1~KiB to 16~MiB, and selected concurrent full one-to-one permutations, for 297 verified conditions. Each condition uses four warmups and 20 timed repetitions. Concurrent permutations provide empirical stage-inflation factors for measured edge sets. On held-out message sizes, the model's median absolute relative prediction error is 5.6\% for single pairs and 10.8\% for concurrent stages. These are diagnostics of the cost model, not performance gains. NVLink hardware throughput counters return N/A on this system, so we report achieved payload bandwidth instead (Fig.~\ref{fig:pairbw}).
+
+\paragraph{Measured asymmetry.} Fig.~\ref{fig:pairbw} confirms that the fabric is highly irregular. Pairs joined by two NVLinks (2$\leftrightarrow$3, 4$\leftrightarrow$7, 5$\leftrightarrow$6) achieve about 26--32~GB/s. Single-NVLink pairs achieve about 17--19~GB/s. Four pairs, between \{2,3\} and \{4,5\}, have no NVLink and cross the PCIe and inter-socket path; they achieve only about 9.3--9.8~GB/s, more than three times slower than the fastest pairs. Nominal link labels are not a reliable cost proxy. For example, the system-path pairs 2$\leftrightarrow$7 and 3$\leftrightarrow$6 still achieve about 17--18~GB/s, close to single-NVLink pairs. For this reason, both placement and scheduling use the measured costs, not the topology labels.
 
 \begin{figure}[t]\centering\includegraphics[width=\columnwidth]{full/pair-bandwidth.pdf}
-\caption{Directed isolated NCCL P2P achieved bandwidth at 16 MiB within the available GPU pool. This is payload bytes/time including host dispatch and completion, not hardware link utilization.}\end{figure}
+\caption{Achieved isolated NCCL point-to-point bandwidth at 16~MiB for each directed pair in the available pool. The values are payload bytes over time including host dispatch and completion, not hardware link utilization.}\label{fig:pairbw}\end{figure}
 
-Static placement minimizes the sum of directed fitted costs on average synthetic training traffic (seeds 0--9). It exhaustively scores $P(6,3)=120$ and $P(6,4)=360$ mappings. A separate greedy rank-affinity heuristic follows the NVTAGS placement principle without running NVTAGS. We empirically compare default, heuristic, modeled-best, and modeled-worst mappings. The modeled optimum is not a measured runtime oracle. Three-rank heuristic and exhaustive mappings coincide.
+\section{Placement and scheduling methods}\label{sec:methods}
+\paragraph{Static placement.} Let $\pi$ map logical expert-parallel ranks to physical GPUs. Given an average traffic matrix $\bar{T}$, we score
+\begin{equation}
+J(\pi)=\sum_{i,j} d_{\pi(i),\pi(j)}\!\left(\bar{T}_{ij}\right).
+\end{equation}
+With six candidate GPUs, all $P(6,3)=120$ three-rank and $P(6,4)=360$ four-rank mappings are scored exhaustively. $\bar{T}$ averages synthetic training traffic from seeds 0--9. We compare four mappings: the default contiguous one, a greedy rank-affinity heuristic in the spirit of NVTAGS (NVTAGS itself is not run), the modeled best, and the modeled worst. The modeled optimum minimizes $J$; it is not a measured runtime oracle. At three ranks the heuristic and exhaustive mappings coincide. The four-rank modeled optimum, [4,7,6,5], is the \emph{selected} mapping used in all later Mixtral experiments. The \emph{default} mapping, [2,3,4,5], simply takes the first four available GPUs. The topology file explains the difference. Every pair in the selected set \{4,5,6,7\} is directly NVLink-connected. The default set includes the four slow system-path pairs identified in Section~\ref{sec:testbed}.
 
-The standalone sweep uses six patterns (balanced, hotspot weights 4 and 16, Zipf exponent 1.5, exponential random skew, sparse cyclic), three source volumes (16 KiB, 1 MiB, 16 MiB), five disjoint test seeds 1000--1004, and three schedulers at seven distinct mappings: 1890 verified conditions. Source volume includes self traffic and is held fixed across patterns. Method/pattern/size/seed conditions are randomly ordered within each process group. Each has 20 communication-only samples and ten dynamic-path samples after warmup; the latter charges metadata gathering, CPU matrix materialization, decision, and execution. Maximum-rank reductions occur after timing. Placement effects are evaluated using NCCL only; scheduling comparisons hold placement fixed.
+\paragraph{Per-call schedulers.} For each All-to-All(v) call with traffic matrix $T_t$, we compare three backends, holding placement fixed:
+\begin{itemize}
+\item \textbf{NCCL}: variable-split \texttt{all\_to\_all\_single}, with no application-level scheduling.
+\item \textbf{FAST-inspired Birkhoff staging}: remote demand is padded into an integer Birkhoff decomposition, and only the real segments of each matching are transmitted. All intra-server pairs are treated as equivalent. This isolates FAST's staging principle, not its complete two-tier system~\cite{fast}.
+\item \textbf{Topology-aware staging} (proposed; TACS, the topology-aware communication scheduler): transfer stages are built from the measured pair costs, as described below.
+\end{itemize}
+TACS first estimates the duration of each remaining transfer from logical rank $i$ to rank $j$ with the calibrated model, $\hat{t}_{ij}=d_{\pi(i)\pi(j)}(T_t[i,j])=\alpha_{\pi(i)\pi(j)}+T_t[i,j]/B_{\pi(i)\pi(j)}$. It then evaluates every candidate stage $G$, i.e.\ every one-to-one matching of ranks over the remaining edges, and greedily selects the stage with the highest score
+\begin{equation}
+\mathrm{score}(G)=\frac{\sum_{(i,j)\in G}\hat{t}_{ij}}{\left(\max_{(i,j)\in G}\hat{t}_{ij}\right)\cdot c(G)},
+\end{equation}
+where $c(G)\ge 1$ is the measured contention factor for that set of physical edges. The numerator is the useful work a stage completes, and the denominator is its predicted duration. The score therefore favors stages that complete the most transfer time without lengthening the stage. Unlike Birkhoff staging, each selected edge sends its full remaining volume, so no edge is split across stages. The procedure repeats until all traffic is scheduled. If the Birkhoff schedule has lower total modeled cost, it is used instead.
+Both staged methods change \emph{when} each endpoint-to-endpoint transfer runs, never its physical path. In the original implementation, Python planning and a global fence after each stage are charged to end-to-end time.
+
+\paragraph{Overhead-reduction variants.} The Mixtral results (Section~\ref{sec:mixtral}) showed that this overhead was substantial. Follow-up variants therefore change how stages execute. \emph{Endpoint ordering} replaces global fences: each endpoint waits only for its own transfers and preserves send/receive order, so idle endpoints may advance and global stages may overlap. This changes the execution model; it does not make identical global stages cheaper. \emph{Cached} variants index bounded CPU schedule/offset caches by the exact traffic matrix and build fresh views over the current activation buffers. Uncached planning also validates each schedule, and cache hits amortize that validation. Combining these choices gives seven transport modes: NCCL, plus fenced, endpoint-ordered and cached Birkhoff and topology staging. A further NCCL variant, \emph{contiguous metadata}, gathers per-rank routing counts into one contiguous tensor and copies it to the host once.
+
+\paragraph{Learned backend selection.} As the optional dynamic-state extension, a small actor-critic policy chooses NCCL, Birkhoff, or topology staging for each call, using the traffic matrix, static costs, and optionally recent completion times (Section~\ref{sec:rl}).
+
+\section{Standalone communication study}\label{sec:standalone}
+Before integrating with a model, we evaluate placement and scheduling on synthetic traffic at three and four ranks. The sweep uses six patterns: balanced, hotspot with weights 4 and 16, Zipf with exponent 1.5, exponential random skew, and sparse cyclic. It covers three per-source volumes (16~KiB, 1~MiB, 16~MiB) that include self traffic, five held-out seeds (1000--1004), and three schedulers at seven distinct mappings, giving 1,890 verified conditions. Conditions are randomly ordered within each process group. Each condition records 20 communication-only samples and ten \emph{dynamic-path} samples after warmup. The dynamic path charges metadata gathering, CPU matrix materialization, the scheduling decision, and execution. Placement effects use NCCL only; scheduler comparisons hold the mapping fixed.
+
+The selected three-rank placement gives 1.997$\times$ aggregate NCCL communication speedup over default. The four-rank heuristic and exhaustive mappings give 2.378$\times$ and 2.327$\times$. Scheduling is weaker (Table~\ref{tab:standalone}). Topology staging improves over Birkhoff at all tested three-rank mappings, but it loses to NCCL in aggregate at every mapping. At four ranks, the comparison with Birkhoff is mixed and decision time rises to roughly 0.6--0.7~ms. Ablating the contention model has essentially no aggregate effect (0.995$\times$ at three ranks, 1.001$\times$ at four). Fresh-process repeats at the default placement reproduce the negative comparison with NCCL. Including calibration, held-out validation, ablations and repeats, this phase contains 3,492 verified conditions. Bootstrap intervals resample matched input seeds within a job and do not imply independent-day significance.
 
 \begin{table}[t]\centering\scriptsize
 \begin{tabular}{llrrr}\hline
@@ -41,54 +108,50 @@ Ranks & Placement & vs NCCL & vs Birkhoff & Plan $\mu$s\\\hline
 4 & heuristic & 0.290 & 1.033 & 597 \\
 4 & worst & 0.328 & 0.870 & 737 \\
 \hline\end{tabular}
-\caption{Standalone dynamic-path benefit of topology staging, geometric mean over matched pattern/size/seed conditions. Above one favors topology; all regressions are retained.}\end{table}
+\caption{Standalone dynamic-path benefit of topology staging, as a geometric mean over matched pattern/size/seed conditions. Values above one favor topology staging; regressions are kept.}\label{tab:standalone}\end{table}
 
-The selected three-rank placement gives 1.997x aggregate NCCL communication benefit over default; four-rank heuristic and exhaustive choices give 2.378x and 2.327x in this sweep. Topology staging improves over Birkhoff on tested three-rank mappings but loses to NCCL in aggregate at every mapping. Four-rank staged comparisons are mixed. Contention-model ablation has essentially no aggregate benefit (0.995x at three ranks, 1.001x at four). Fresh-process default-placement repeats retain the negative NCCL comparison. Synthetic bootstrap intervals resample matched input seeds within a job and do not imply independent-day significance.
+This phase already shows the pattern of the full study: placement helps substantially and scheduling does not. Synthetic traffic, however, omits real routing skew and expert computation. The remaining phases therefore measure end-to-end throughput of a pretrained model.
 
-Calibration, standalone communication evaluation, held-out validation, contention ablations, and process repeats contain 3492 verified conditions. Actual pretrained routing and full-model measurements below provide all retained model-performance evidence. The RL extension adds held-out replay of actual trained routes.
+\section{Expert-parallel Mixtral runtime}\label{sec:runtime}
+\paragraph{Model.} We use \texttt{mistralai/Mixtral-8x7B-v0.1}~\cite{mixtral,mixtral-hf}, pinned to revision \texttt{fc7ac94680e38d7348cfa806e51218e6273104b0}. The checkpoint has about 46.7 billion parameters, eight trained feed-forward experts in each of 32 decoder layers, and top-2 routing. Top-2 selects two experts per token; it does not limit how many GPUs a batch engages, and many tokens collectively engage all four. BF16 checkpoint values are converted to FP16 for the V100s. There is no quantization, training, weight offload, token dropping, expert migration, or multi-hop forwarding.
 
-\section{Model and expert-parallel implementation}
-We use \texttt{mistralai/Mixtral-8x7B-v0.1}, pinned to revision \texttt{fc7ac94680e38d7348cfa806e51218e6273104b0}. The checkpoint has approximately 46.7 billion parameters, eight trained feed-forward experts in each of 32 decoder layers, and top-2 routing~\cite{mixtral}. Top-2 chooses two experts per token; it does not limit GPU count. Every expert remains resident, and many tokens can collectively engage all four GPUs.
+\paragraph{Expert parallelism.} In the balanced layout, rank $r$ owns experts $2r$ and $2r+1$ in every layer (Section~\ref{sec:capacity} describes the asymmetric layout). Attention, embeddings, normalization, routers and the output head are replicated. Each rank processes different text, so every MoE layer performs real dispatch and combine exchanges. The decoder, SDPA attention and expert MLP modules come from Hugging Face Transformers 4.46.3~\cite{hf}. A custom MoE forward runs the following steps: compute the trained router probabilities; select and renormalize the top two weights; pack token copies by destination expert; gather expert counts; dispatch activations through the chosen backend; run resident experts; return outputs; restore token order; and combine the two weighted results. Every local or replicated parameter must load from the pretrained checkpoint, and any remaining uninitialized parameter is an error. The byte-based cost model from Section~\ref{sec:testbed} is scaled to FP16 elements.
 
-BF16 checkpoint values are converted to FP16 for the V100s. There is no quantization, training, runtime weight offload, token dropping, expert migration, or custom multi-hop forwarding. The original and balanced follow-up runs assign experts $2r$ and $2r+1$ to rank $r$ in every layer. The capacity-aware runs instead use asymmetric ownership, described in Section~\ref{sec:capacity}. Attention, embedding, normalization, routers, and the output head are replicated. Each rank processes different text, so the implementation creates genuine expert-parallel dispatch and combine exchanges.
+\paragraph{Inputs.} Inputs are WikiText-2-raw-v1 test tokens~\cite{wikitext}. The token stream, text hash, dataset fingerprint, tokenizer revision and deterministic offsets are saved. The original study uses one sequence per rank at 128, 512 or 1,024 tokens, with five input trials matched across methods. Method order is randomized within each input block, and block order is shuffled.
 
-Hugging Face Transformers 4.46.3 provides the decoder, SDPA attention, and expert MLP modules~\cite{hf}. A custom MoE forward computes the original trained router probabilities, selects and normalizes the top two weights, packs token copies by destination expert, gathers expert counts, dispatches activations, executes resident experts, returns outputs, restores token order, and combines the two weighted results. Every expected local or replicated parameter must load from the pretrained checkpoint; remaining meta parameters cause a failure.
+\paragraph{Timing.} Prefill timing starts with input IDs on the GPU and ends when full-model logits are complete. It therefore includes routing, metadata, planning, activation packing, dispatch, expert compute, combine, attention and the output head. Model loading, tokenization, verification and instrumented passes are excluded. Each condition has an untimed verified warmup and three timed repetitions. The slowest rank's wall-clock time $t$ gives aggregate prompt throughput $4BS/t$ for per-rank batch $B$ and sequence length $S$. Cached autoregressive decoding is measured separately with a real KV cache. It uses 128-token prompts and exactly 32 greedy incremental steps per sequence with no early stopping, over three input trials. Generated tokens/s counts those 32 predictions per rank and is not comparable to prompt tokens/s.
 
-The NCCL baseline uses variable-split \texttt{all\_to\_all\_single}. The FAST-inspired baseline pads remote demand into an integer Birkhoff decomposition and transmits real matching segments only. The topology heuristic greedily groups full edges by measured pair costs and selected contention factors, with the Birkhoff candidate as a model-cost fallback. It is not FAST's complete two-tier implementation~\cite{fast}. The original staged methods charge Python planning and global stage fences to end-to-end timing. Follow-up variants remove global fences or reuse schedules while keeping those execution semantics explicit (Section~\ref{sec:followup-design}). The original byte-based cost model is scaled for FP16 elements.
+\paragraph{Correctness.} Correctness is checked at three levels. (1) Tiny-model tests compare uneven, hotspot and empty-source traffic against unmodified Hugging Face computation, including full-model loading and cached continuation. (2) Pretrained hidden states at layers 0, 15 and 31 are checked on all four ranks against Hugging Face's unmodified eight-expert MoE forward. For this untimed reference only, remote experts are loaded temporarily. (3) Full-model logits are compared across transports, and greedy decode sequences must match NCCL exactly. Layer checks require relative $L_2$ and normalized maximum errors below 1\%. Transport checks require relative logits $L_2$ below 1\% and argmax agreement above 99\% on every rank. All checks pass, and the measured errors are retained.
 
-\section{Hardware, placement, and inputs}
-Each process group uses exactly four V100-SXM2-32GB GPUs on a shared eight-GPU DGX-1. Existing work on GPU 1 and graphics contexts on GPU 0 are excluded. We test default mapping [2,3,4,5] and the previously surrogate-selected mapping [4,7,6,5]. The latter follows the earlier synthetic-traffic placement model; it is not an oracle optimum for Mixtral. Jobs check device availability before launch, but do not reserve the host or fabric.
+\paragraph{Profiling.} Separate instrumented passes synchronize phase boundaries to record dispatch, combine, metadata, decision and expert times, together with the actual traffic matrices. These passes are not used as throughput samples. Their per-layer maximum-rank times are diagnostic and do not add up exactly to uninstrumented totals.
 
-All jobs use \texttt{NCCL\_IB\_DISABLE=1}, consistently with the preceding study after the default transport encountered an IB protection error. The retained local NCCL paths and software versions define the tested configuration. Results are conditional on it.
+\paragraph{Statistics.} Placement is compared using the same backend and inputs; scheduling is compared on the same mapping. Speedups are geometric means of matched input-trial time ratios, with 5,000-draw percentile bootstrap intervals. These describe the sampled inputs within each job. They do not establish independent-day reproducibility.
 
-Inputs are actual WikiText-2-raw-v1 test tokens. The token stream, text hash, dataset fingerprint, tokenizer revision, and deterministic offsets are saved. The original inference study uses batch size one per rank at 128, 512, or 1024 tokens. Five input trials are matched across methods. Method order is randomized within each matched input block, and block order is shuffled. The original placement jobs run sequentially. The follow-up repeats the placement comparison in A--B--B--A order to reduce simple order confounding; the host and fabric remain shared.
+\section{Pretrained Mixtral results}\label{sec:mixtral}
+Table~\ref{tab:throughput} and Fig.~\ref{fig:throughput} report the original 108 full-model conditions.
 
-\section{Measurements and correctness}
-Prefill timing starts with input IDs on GPU and ends when the full-model logits have completed. It includes trained routing, metadata, planning, activation allocation/packing, dispatch, expert compute, combine, attention, and output computation. Model loading, tokenization, verification, and separate instrumented passes are excluded. Each condition has three timed repetitions after an untimed verified warmup. The maximum rank wall-clock sample determines aggregate prompt tokens/s, counting $4BS$ input tokens for per-rank batch $B$ and sequence length $S$.
-
-Autoregressive decoding is a separate measurement with a real KV cache and 128-token prompts. Three distinct input trials use exactly 32 incremental greedy calls per timed sequence with no early stopping. Prefill and its first-token prediction are excluded. Generated tokens/s counts the 32 further predictions per rank. It is not interchangeable with prompt tokens/s. One timed sequence is recorded per input/method.
-
-Correctness has three levels. First, separate tiny-model tests compare uneven, hotspot, and empty-source traffic against unmodified HF computations, including complete-model loading and cached continuation. Second, actual pretrained hidden states at layers 0, 15, and 31 are checked on all four ranks against Hugging Face's unmodified complete eight-expert MoE forward. Temporary remote experts are loaded only for this untimed reference. Third, full-model logits are compared across transports, and greedy decode sequences must match NCCL exactly. Acceptance thresholds for the independent layer checks are relative L2 and normalized maximum errors below 1\%; full-model transport checks require relative logits L2 below 1\% and argmax agreement above 99\% on every rank. Actual errors are retained.
-
-Separate profiled passes synchronize phase boundaries to record dispatch, combine, metadata, decision, and expert times plus actual traffic matrices. These instrumented durations are not used as throughput samples. Per-layer maximum-rank times can illuminate communication costs but are not a precise additive decomposition of the uninstrumented total. Effective payload bytes/time is not physical link utilization.
-
-\section{Original pretrained-model results}
 \begin{table*}[t]
 \centering\small
 \begin{tabular}{lll lrr}\hline
 Placement & Phase & Prompt tokens/GPU & Method & Latency (ms) & Aggregate tokens/s\\\hline
-best & prefill & 128 & nccl & 138.2 & 3703.5 \\
-best & prefill & 128 & birkhoff & 351.6 & 1456.3 \\
-best & prefill & 128 & topology & 272.6 & 1878.1 \\
-best & prefill & 1024 & nccl & 449.2 & 9117.5 \\
-best & prefill & 1024 & birkhoff & 608.4 & 6732.2 \\
-best & prefill & 1024 & topology & 525.6 & 7792.7 \\
-best & decode & 128 & nccl & 3839.3 & 33.3 \\
-best & decode & 128 & birkhoff & 6107.2 & 21.0 \\
-best & decode & 128 & topology & 6264.1 & 20.4 \\
+selected & prefill & 128 & nccl & 138.2 & 3703.5 \\
+selected & prefill & 128 & birkhoff & 351.6 & 1456.3 \\
+selected & prefill & 128 & topology & 272.6 & 1878.1 \\
+selected & prefill & 512 & nccl & 248.2 & 8250.3 \\
+selected & prefill & 512 & birkhoff & 437.8 & 4678.3 \\
+selected & prefill & 512 & topology & 340.8 & 6009.0 \\
+selected & prefill & 1024 & nccl & 449.2 & 9117.5 \\
+selected & prefill & 1024 & birkhoff & 608.4 & 6732.2 \\
+selected & prefill & 1024 & topology & 525.6 & 7792.7 \\
+selected & decode & 128 & nccl & 3839.3 & 33.3 \\
+selected & decode & 128 & birkhoff & 6107.2 & 21.0 \\
+selected & decode & 128 & topology & 6264.1 & 20.4 \\
 default & prefill & 128 & nccl & 147.8 & 3464.0 \\
 default & prefill & 128 & birkhoff & 367.3 & 1394.1 \\
 default & prefill & 128 & topology & 304.6 & 1681.0 \\
+default & prefill & 512 & nccl & 299.0 & 6850.3 \\
+default & prefill & 512 & birkhoff & 515.4 & 3973.6 \\
+default & prefill & 512 & topology & 450.8 & 4543.1 \\
 default & prefill & 1024 & nccl & 547.8 & 7477.8 \\
 default & prefill & 1024 & birkhoff & 740.1 & 5534.0 \\
 default & prefill & 1024 & topology & 693.1 & 5909.5 \\
@@ -96,45 +159,42 @@ default & decode & 128 & nccl & 3592.8 & 35.6 \\
 default & decode & 128 & birkhoff & 5643.0 & 22.7 \\
 default & decode & 128 & topology & 6015.2 & 21.3 \\
 \hline\end{tabular}
-\caption{Actual pretrained-model measurements. Each value is the median of input-trial medians. Prefill tokens/s counts input tokens; decode tokens/s counts autoregressively generated tokens. Decode latency is the complete 32-call sequence. The 512-token prefill results are retained in the accompanying CSV and report.}
+\caption{Pretrained Mixtral 8$\times$7B on four V100s, with selected mapping [4,7,6,5] and default mapping [2,3,4,5]. Values are medians of input-trial medians. Prefill tokens/s counts input tokens; decode tokens/s counts generated tokens. Decode latency covers the complete 32-step sequence.}
 \label{tab:throughput}
 \end{table*}
 
 \begin{figure*}[t]
 \centering\includegraphics[width=.98\textwidth]{mixtral/trained-throughput.pdf}
-\caption{Full pretrained Mixtral prompt processing and cached autoregressive decoding on four V100s. These are separate phases with different token-count definitions.}
+\caption{Pretrained Mixtral prompt processing and cached autoregressive decoding on four V100s. The two phases use different token-count definitions.}\label{fig:throughput}
 \end{figure*}
 
-Table~\ref{tab:throughput} reports measured latency and throughput rather than inferred speed from a transfer-cost model. Evaluate placement using the same communication method and input condition. Evaluate scheduling using the same static mapping. Speedup tables use matched input-trial time ratios, with 5000-draw percentile bootstrap intervals. They characterize sampled inputs within these jobs and do not establish independent-day reproducibility or broad statistical significance.
+\paragraph{Placement.} With NCCL on both mappings, the selected mapping raises 1,024-token prefill throughput from 7,477.8 to 9,117.5 tokens/s (about 21.9\%). The gain grows with prompt length. It is small at 128 tokens (3,464.0 vs.\ 3,703.5) and already about 20\% at 512 tokens (6,850.3 vs.\ 8,250.3). Throughput rises with prompt length for every method, because larger exchanges amortize fixed per-call costs. However, the ordering of the prefill methods within each placement never changes. The instrumented passes in Table~\ref{tab:comm} show where the gain comes from. Summed over 32 layers, NCCL dispatch plus combine takes 86.3~ms on the selected mapping and 190.6~ms on the default one. Cached decoding exchanges only a handful of tokens per step, and the placement gain does not appear there: default NCCL decodes slightly faster than the selected mapping (35.6 vs.\ 33.3 tokens/s).
+
+\paragraph{Scheduling.} On each mapping, both staged methods are slower than NCCL in every phase. For prefill, TACS beats FAST-inspired Birkhoff staging at every prompt length on both mappings, which shows that the measured link costs do inform the transfer order. At 1,024 tokens, however, it still reaches only about 85\% of NCCL throughput on the selected mapping. The gap is largest for short prompts and decoding. There, the fixed per-call cost of Python planning and global stage fences dominates the small messages.
 
 \begin{table}[t]
 \centering\small
 \begin{tabular}{llrr}\hline
 Placement & Method & Dispatch ms & Combine ms\\\hline
-best & nccl & 14.6 & 71.7 \\
-best & birkhoff & 94.4 & 149.7 \\
-best & topology & 44.5 & 100.5 \\
+selected & nccl & 14.6 & 71.7 \\
+selected & birkhoff & 94.4 & 149.7 \\
+selected & topology & 44.5 & 100.5 \\
 default & nccl & 79.0 & 111.6 \\
 default & birkhoff & 166.2 & 216.0 \\
 default & topology & 138.0 & 182.0 \\
 \hline\end{tabular}
-\caption{Separate instrumented communication passes at 1024 prompt tokens/GPU. Values sum maximum-rank phase time across 32 layers. They include each method's communication and stage fences but report planning separately in the raw tables.}
+\caption{Instrumented communication time at 1,024 prompt tokens/GPU, summing maximum-rank phase time over 32 layers. Values include each method's stage fences; planning time is recorded separately.}\label{tab:comm}
 \end{table}
 
+These results leave two open questions, which the follow-up phase addresses. First, the placement result comes from sequential jobs on a shared host, so it could be confounded by run order. Second, it is unclear how much of the scheduling loss comes from the implementation, rather than from staging itself.
 
+\section{Follow-up: placement repeat and scheduler overheads}\label{sec:followup}
+The follow-up adds 342 full-model conditions over six $(B,S)$ shapes: $(1,128)$, $(1,512)$, $(1,1024)$, $(2,512)$, $(2,1024)$ and $(4,512)$. The largest shapes reach 2,048 prompt tokens per GPU. Each shape uses three new text trials with matched, randomized method order, a verified warmup and three timed calls. Cached methods additionally record one cold-cache call per input. These calls are counted as conditions but excluded from repeated-input ratios. Decoding is not re-measured.
 
-\section{Follow-up design and correctness}\label{sec:followup-design}
-The follow-up targets the overhead observed in the original implementation before adding policy complexity. Seven transport modes are tested: NCCL, fenced Birkhoff/topology staging, endpoint-ordered Birkhoff/topology staging, and cached versions of the endpoint-ordered methods. Endpoint ordering waits for each endpoint's own transfers and preserves send/receive order; idle endpoints can advance, so global stages may overlap. This changes the execution model rather than making identical global stages cheaper. Exact matrix keys index bounded CPU schedule/offset caches; each exchange builds fresh views over current activation buffers. Uncached planning also validates schedules, and cache hits amortize that validation. Global fences remain only in the fenced variants.
+All 342 conditions pass output checks against same-placement NCCL. The balanced-layout jobs also repeat the independent layer checks at layers 0, 15 and 31. Exact integer source/destination/element identity checks pass in 602 transport tests across three and four ranks and all seven modes, covering recorded, empty, hotspot and sparse demand. An earlier balanced-layout attempt did not finish. Its partial records are kept only as diagnostics and are excluded from all comparisons.
 
-A three-rank communication replay groups recorded four-rank demand as [0,1], [2], [3]. Sixteen held-out trained routing matrices, three controlled traffic-volume factors (1, 4, 8), cold/warm cache states, three repetitions, and nine methods yield 2,592 verified conditions. The extra methods prebuild transfer operations with persistent buffers, providing an execution-only bound. Five calls follow two warmups. Each call charges the same traffic-row gather and CPU materialization; payload allocation is outside timing. Scaling traffic is not measuring a larger model batch. Removing fences improves staged replay, but even prebuilt variants remain below NCCL overall in the reported strata. Replay contains no expert compute.
-
-Actual full-model sweeps instead measure six $(B,S)$ shapes: $(1,128)$, $(1,512)$, $(1,1024)$, $(2,512)$, $(2,1024)$, and $(4,512)$. Each uses three new real-text input trials with matched, randomized method order, an untimed verified warmup, and three timed calls per repeated-input condition. Maximum-rank completion gives $4BS/t$ aggregate prompt tokens/s. Cached methods additionally measure one separately labeled cold-cache call per input. These diagnostic calls are included in condition counts but excluded from repeated-input scheduler ratios. Clearing the schedule cache brackets cache reuse; it is not a full model of changing serving traffic. No new decode measurements are added.
-
-All 342 completed follow-up model conditions pass same-placement NCCL output checks (relative logits L2 below 1\%, argmax agreement above 99\%). Balanced jobs additionally repeat independent HF MoE checks at layers 0, 15, and 31. Capacity-aware jobs explicitly omit fresh independent HF checks; they reuse the checkpoint and validated implementation, with current same-ownership NCCL output checks. Exact integer source/destination/element identities pass 301 transport checks each at three and four ranks (602 total), including recorded, empty, hotspot, and sparse demand. Earlier incomplete shared balanced-placement records are retained only as local diagnostics and excluded from all completed comparisons.
-
-\section{Placement repeat and scheduling ablations}
 \subsection{Placement with the backend held fixed}
-Let A denote [2,3,4,5] and B denote [4,7,6,5]. Four fresh NCCL-only jobs run in A--B--B--A order. Each job measures three input trials for $(B,S)=(1,128),(1,1024),(2,1024)$, for 36 conditions overall. Table~\ref{tab:abba} pools six condition throughputs per shape and placement; the reported gain is the ratio of those medians, not a geometric mean scheduler ratio.
+Let A denote the default mapping [2,3,4,5] and B the selected mapping [4,7,6,5]. Four fresh NCCL-only jobs run in A--B--B--A order to reduce run-order confounding. Each job measures three input trials for $(B,S)=(1,128)$, $(1,1024)$ and $(2,1024)$, for 36 conditions overall. Table~\ref{tab:abba} pools six condition throughputs per shape and placement and reports the ratio of medians.
 
 \begin{table}[t]\centering\small
 \begin{tabular}{rrrrr}\hline
@@ -148,23 +208,25 @@ $B$ & $S$ & Default tok/s & Selected tok/s & Gain\\\hline
 
 \begin{resultfigure}
 \includegraphics[width=\columnwidth]{followup/paper-placement.pdf}
-\caption{Placement gain with identical NCCL code. Bars are medians of six input-trial conditions per shape/placement; dots show individual conditions, each a median of three timed calls. The alternating process order supports the original placement finding without isolating all shared-host effects.}\label{fig:abba}
+\caption{Placement gain with identical NCCL code. Bars are medians of six input-trial conditions per shape and placement. Dots show individual conditions, each the median of three timed calls.}\label{fig:abba}
 \end{resultfigure}
 
-The 21.3\% improvement at 1,024 tokens/GPU closely matches the original approximately 21.9\% difference. Batch two retains a 20.1\% gain. ABBA reduces simple run-order confounding but is not randomized, independently repeated-day evidence or controlled interference. The selected placement remains a surrogate-model choice, not an empirical oracle over all mappings.
+The 21.3\% gain at 1,024 tokens per GPU closely matches the 21.9\% observed in the original runs, and batch two retains a 20.1\% gain (Fig.~\ref{fig:abba}). As in the original study, the gain is smaller for short prompts. The alternating order supports the placement finding, but it does not replace randomized, independent-day replication or controlled interference.
 
-\subsection{Fences and schedule reuse on one placement}
-On [4,7,6,5], the balanced seven-mode sweep contributes 162 conditions: 126 repeated-input conditions and 36 separate cold-cache calls. Figure~\ref{fig:ablation} shows geometric means of 18 matched throughput ratios per candidate, with NCCL evaluated on identical trial, batch, and sequence length. Fenced topology/Birkhoff achieve 0.799/0.686 times NCCL; endpoint ordering raises them to 0.887/0.861, and cached plans to 0.934/0.874. These are improvements to custom implementations, not wins over NCCL. Larger measured batches therefore do not reverse the overall scheduler comparison in this tested range.
+\subsection{Removing fences and reusing schedules}
+On the selected mapping, the seven-mode sweep contributes 162 conditions: 126 repeated-input conditions and 36 cold-cache calls. Fig.~\ref{fig:ablation} reports geometric means of 18 matched throughput ratios against NCCL on identical inputs and shapes. Fenced topology and Birkhoff staging reach 0.799$\times$ and 0.686$\times$ of NCCL. Endpoint ordering raises them to 0.887$\times$ and 0.861$\times$, and cached plans to 0.934$\times$ and 0.874$\times$. Each step narrows the gap, which confirms that host-side overhead caused much of the original loss. None closes it, and larger batches do not reverse the comparison in the tested range.
 
 \begin{resultfigure}
 \includegraphics[width=\columnwidth]{followup/paper-schedulers.pdf}
-\caption{Full-model scheduler ablations, with placement fixed. Geometric mean of 18 matched candidate/NCCL throughput ratios per bar; dashed line is NCCL = 1. Cached results use repeated inputs. Uncached schedules include validation cost; cache reuse amortizes it.}\label{fig:ablation}
+\caption{Full-model scheduler ablations on a fixed mapping. Each bar is the geometric mean of 18 matched candidate/NCCL throughput ratios; the dashed line marks NCCL. Cached results use repeated inputs. Uncached schedules include validation cost, which cache reuse amortizes.}\label{fig:ablation}
 \end{resultfigure}
 
-\section{Capacity-aware inference under contention}\label{sec:capacity}
-A balanced two-expert assignment need not fit the capacity left by other jobs. The follow-up uses available-memory admission and static asymmetric ownership on [2,5,6,7]. Rank 0 owns one expert per layer; the other ranks rotate three/two/two ownership across layers, balancing their total parameter storage. All eight trained experts remain resident and active; the top-2 router, FP16 checkpoint values, attention, and output computation are retained. Token packing and count matrices follow the actual per-layer ownership. This is capacity-aware initial placement, not live migration, weight offload, or a learned placement policy. Admission and per-input hardware snapshots are retained.
+To separate communication from expert compute, a three-rank replay groups recorded four-rank demand as [0,1], [2], [3]. It replays 16 held-out trained routing matrices at traffic-volume factors 1, 4 and 8, with cold and warm caches, three repetitions and nine methods, giving 2,592 verified conditions. Two extra methods prebuild transfer operations with persistent buffers. They bound what execution alone could achieve. Every call is charged the same traffic-row gather and host materialization, while payload allocation is excluded. Volume scaling is not the same as a larger model batch. In replay, removing fences again helps staged methods, but even the prebuilt variants stay below NCCL overall.
 
-Two completed adaptive jobs contribute 36 small-prefill and 108 six-shape conditions, respectively, including separate cold calls. A further candidate gathers routing counts into one contiguous tensor and materializes it on the host once. NCCL, contiguous metadata, and cached Birkhoff/topology all use the same asymmetric ownership. The comparison therefore holds placement fixed rather than crediting scheduling for a capacity change.
+\section{Capacity-aware inference under contention}\label{sec:capacity}
+On a shared machine, a balanced two-experts-per-rank layout may not fit the memory that other jobs leave free. The capacity-aware runs use available-memory admission and a static asymmetric ownership on GPUs [2,5,6,7]. Rank~0 owns one expert per layer. The other three ranks rotate three/two/two ownership across layers, which balances their total parameter storage. All eight trained experts remain resident and active, with the original top-2 router, FP16 weights, attention and output head. Token packing and count matrices follow the per-layer ownership. This is capacity-aware initial placement, chosen at admission; it is not live migration, weight offload, or a learned placement policy. Admission and per-input hardware snapshots are recorded. Because this layout is new, independent layer checks are not repeated for these runs. Correctness rests on the validated implementation and on per-run output checks against NCCL with the same ownership.
+
+Two jobs contribute 36 small-prefill and 108 six-shape conditions, including cold-cache calls. NCCL, contiguous metadata, and cached Birkhoff and topology staging all share the same ownership and mapping. The comparison therefore isolates scheduling and does not credit it with the capacity change.
 
 \begin{table}[t]\centering\small
 \begin{tabular}{lrr}\hline
@@ -173,60 +235,76 @@ Contiguous metadata & 1.0007 & 0.9999\\
 Cached topology & 0.9967 & 0.9806\\
 Cached Birkhoff & 0.9549 & 0.9524\\\hline
 \end{tabular}
-\caption{Adaptive-placement geometric mean throughput relative to same-ownership NCCL: six matched inputs in the small sweep, 18 in the six-shape sweep. Tiny deviations from one do not establish significance.}\label{tab:capacity}
+\caption{Throughput relative to same-ownership NCCL under capacity-aware placement (geometric mean over six matched inputs in the small sweep and 18 in the six-shape sweep). Deviations this small from one are not significant.}\label{tab:capacity}
 \end{table}
 
 \begin{resultfigure}
 \includegraphics[width=\columnwidth]{followup/paper-adaptive.pdf}
-\caption{Actual full Mixtral prefill under recorded contention and asymmetric ownership. Each bar is the median of three input-trial throughputs (three calls per condition); cold calls are excluded. Methods share ownership and mapping. These measurements demonstrate feasibility under available capacity, not an isolated contention penalty or a speedup over balanced placement under different conditions.}\label{fig:adaptive}
+\caption{Full Mixtral prefill under recorded contention with asymmetric expert ownership. Each bar is the median of three input-trial throughputs (three calls each); cold calls are excluded. All methods share ownership and mapping.}\label{fig:adaptive}
 \end{resultfigure}
 
-The metadata candidate is effectively tied with NCCL; cached topology and Birkhoff remain slower overall (Table~\ref{tab:capacity}). Feasible full-model execution under shared capacity is the positive result here. Its absolute throughput must not be compared to balanced-placement measurements as if hardware interference and expert ownership were controlled. No robustness guarantee for arbitrary future resource changes is implied.
+Contiguous metadata is effectively tied with NCCL, and cached topology and Birkhoff staging remain slightly slower (Table~\ref{tab:capacity}, Fig.~\ref{fig:adaptive}). Under asymmetric ownership, cached topology staging comes within 2\% of NCCL, its closest result in the study. The positive result is that full-model inference is feasible within the capacity actually available. Absolute throughput here should not be compared with the balanced-layout runs, because interference, GPU set and ownership all differ.
 
-\section{Measured RL extension}
-After completing the core experiments, we train small contextual actor-critic scheduling policies using actual GPU communication rewards. The action space is NCCL, Birkhoff staging, and topology-aware staging. State has 39 features from the traffic matrix, static costs, and optional recent per-action completion EWMAs. The 1412-parameter network has a 32-unit tanh trunk and actor/critic heads. Gamma is zero: this is a contextual bandit, not a long-horizon placement policy. Training changes only the scheduling policy, never Mixtral weights.
+\section{Learned scheduling policy}\label{sec:rl}
+The proposal's optional extension asks whether recent communication state can improve scheduling beyond static topology. We train small contextual actor-critic policies~\cite{sutton} with actual GPU communication rewards. The action space is \{NCCL, Birkhoff, topology\}. The 39-feature state contains the normalized traffic matrix, fitted directed costs, total volume, row/column skew, density, and, optionally, exponentially weighted recent completion times for each action. A 32-unit tanh trunk feeds actor and critic heads (1,412 parameters). The discount factor is zero, so the problem is a contextual bandit, not long-horizon control. Only the policy is trained; Mixtral weights are never changed.
 
-Training uses actual pretrained routing from disjoint WikiText input trials 10--12; trials 20--22 are held out. Three seeds and history/static variants each train 2000 steps on each of two placements, giving 24000 measured actions. Reward is negative log completion time, with metadata, policy coordination, scheduling, communication, and required state feedback included. Optimizer cost is additionally recorded as training wall overhead. A 0.02 entropy penalty, Adam learning rate 0.002, critic baseline, and clipped gradients are used. The history ablation zeros history features and omits unnecessary state-feedback cost.
+Routing matrices are captured from pretrained Mixtral on WikiText trials 10--12 for training. Disjoint trials 20--22 are held out. Three seeds and two variants each train for 2,000 steps on each of the two mappings, for 24,000 measured actions in total. The \emph{history} variant uses the recent-time features; the \emph{static} ablation zeros them and skips their feedback cost. The reward is negative log completion time. It includes metadata, policy coordination, scheduling, communication and any required state feedback. Training uses Adam (learning rate 0.002), a critic baseline, entropy weight 0.02 and gradient clipping.
 
-Frozen agents are evaluated on 200 held-out matrices per placement with randomized method order and three repetitions, producing 3600 verified replay conditions. Communication replay uses sentinel FP16 values of exactly the recorded trained routing sizes; expert compute is absent from replay. Therefore we additionally deploy seed 11, fixed before training, in the actual full pretrained model on held-out text, comparing NCCL with both learned variants. This adds 36 verified full-model timing conditions. Learned inference, action broadcast, and dynamic-state feedback are charged to end-to-end model time.
+Frozen policies are evaluated on 200 held-out matrices per mapping, with randomized method order and three repetitions, for 3,600 verified replay conditions. Replay sends FP16 sentinel payloads of exactly the recorded sizes and omits expert compute. Seed 11, fixed before training, is then deployed in full pretrained inference on held-out text with the selected mapping. Policy inference, action broadcast and state feedback are charged to model time (36 conditions).
 
 \begin{table}[t]\centering\scriptsize
 \begin{tabular}{llrr}\hline
 Placement & Policy & vs NCCL & vs topology\\\hline
-best & rl history 11 & 0.415 & 1.483 \\
-best & rl history 23 & 0.416 & 1.486 \\
-best & rl history 47 & 0.416 & 1.485 \\
-best & rl static 11 & 0.504 & 1.800 \\
-best & rl static 23 & 0.497 & 1.777 \\
-best & rl static 47 & 0.498 & 1.780 \\
-default & rl history 11 & 0.452 & 1.435 \\
-default & rl history 23 & 0.459 & 1.460 \\
-default & rl history 47 & 0.458 & 1.455 \\
-default & rl static 11 & 0.535 & 1.701 \\
-default & rl static 23 & 0.535 & 1.700 \\
-default & rl static 47 & 0.542 & 1.724 \\
+selected & history, seed 11 & 0.415 & 1.483 \\
+selected & history, seed 23 & 0.416 & 1.486 \\
+selected & history, seed 47 & 0.416 & 1.485 \\
+selected & static, seed 11 & 0.504 & 1.800 \\
+selected & static, seed 23 & 0.497 & 1.777 \\
+selected & static, seed 47 & 0.498 & 1.780 \\
+default & history, seed 11 & 0.452 & 1.435 \\
+default & history, seed 23 & 0.459 & 1.460 \\
+default & history, seed 47 & 0.458 & 1.455 \\
+default & static, seed 11 & 0.535 & 1.701 \\
+default & static, seed 23 & 0.535 & 1.700 \\
+default & static, seed 47 & 0.542 & 1.724 \\
 \hline\end{tabular}
-\caption{Geometric mean held-out replay benefit. Above one favors the learned policy. Complete training costs, action fractions, workload regressions, and actual-model deployment throughput are retained in the RL report and CSV files.}
+\caption{Geometric-mean held-out replay benefit of learned policies; values above one favor the policy.}\label{tab:rl}
 \end{table}
 
-All evaluated learned policies select NCCL on the held-out traces, but pay policy/coordination overhead. In actual-model deployment at 1,024 prompt tokens/GPU, fixed NCCL achieves 9,108.8 tokens/s versus 8,506.3 for the history policy and 8,708.9 for the static policy; cached decode achieves 39.2 versus 23.8 and 27.4 generated tokens/s. These 36 original policy-deployment conditions are distinct from the 342 follow-up conditions. Choosing NCCL can improve over the topology heuristic without adding a new communication algorithm. Its action fraction must be inspected alongside performance. A policy that selects NCCL still pays decision and coordination costs; this experiment retains those regressions. Recent-state benefit requires comparison against the static-feature ablation, not merely against a slower staged backend. Held-out inputs do not establish generalization to unseen hardware or eliminate shared-host interference.
+Every evaluated policy learns to select NCCL on the held-out traces. This makes it faster than the topology heuristic but slower than fixed NCCL, because it still pays for decision and coordination (Table~\ref{tab:rl}). The static variants beat the history variants, so recent-state features add cost without adding measurable value in this setting. In full-model deployment at 1,024 prompt tokens per GPU, fixed NCCL reaches 9,108.8 tokens/s, compared with 8,506.3 for the history policy and 8,708.9 for the static policy. In cached decoding, the figures are 39.2, 23.8 and 27.4 generated tokens/s. The policy rediscovers the best fixed backend but cannot offset its own overhead. Held-out inputs do not establish generalization to other hardware or remove shared-host interference.
 
-\section{Limits and interpretation}
-The results establish performance of this actual pretrained-model execution, not a tuned vLLM or DeepSpeed serving deployment. The runtime uses ordinary PyTorch operations; even endpoint-ordered and cached variants retain packing, metadata, Python dispatch, and synchronization costs. These costs can dominate differences between matching heuristics. A negative comparison with NCCL does not establish that all possible topology-aware runtimes lose. It establishes what this implementation achieved under controlled, matched conditions.
+\section{Discussion and limitations}\label{sec:discussion}
+\paragraph{Why placement helps and scheduling does not.} Placement is a one-time decision with no per-call cost. On the DGX-1, the selected mapping avoids the four system-path pairs, which are roughly three times slower, and keeps every exchange on direct NVLink connections. NCCL then exploits those links directly. Per-call scheduling must recover its planning, metadata, synchronization and Python dispatch costs on every exchange. FAST amortizes these costs over multi-server transfers in which the scale-out network is the bottleneck~\cite{fast}. Within a four-GPU NVLink domain, the transfers are short enough that these overheads dominate the differences between matching heuristics. The ablations support this explanation: each overhead removed brings staging closer to NCCL. For prefill, topology staging beats Birkhoff staging on both mappings, which suggests that topology information is useful. A native, kernel-level implementation might therefore change the scheduling conclusion. Our results do not show that every topology-aware runtime loses to NCCL. They show what this implementation achieves under matched conditions.
 
-The tested batches (one, two, and four per GPU) and contexts do not characterize every serving workload, training, or long-context behavior. Greedy fixed-length decoding excludes sampling, request scheduling, user concurrency, and variable stopping times. Only four-GPU full-precision inference is measured. Host sharing limits causal attribution even after the alternating-order placement repeat. Hardware utilization counters and independent-day repeats are not collected. The measured RL extension is reported above; migration and explicit relays remain unimplemented stretch goals.
+\paragraph{Scope.} The study measures a custom PyTorch expert-parallel runtime, not a tuned serving engine such as DeepSpeed-MoE~\cite{dsmoe}. Full-model results use four GPUs in FP16; three-rank results cover communication only. Per-GPU batch sizes are one, two and four. Decoding is greedy and fixed-length, without sampling, request scheduling or variable stopping. The selected mapping minimizes a model fitted to synthetic traffic. It is not an empirical optimum over all mappings, and only selected mappings are measured end-to-end. The host and fabric are shared, and hardware link counters are unavailable. So, even after the alternating repeat, causal attribution is limited and achieved payload bandwidth must not be read as link utilization. The proposal's stretch goals, dynamic expert migration and multi-hop NVLink relays, are not implemented.
 
 \section{Conclusion}
-Topology-aware placement is the supported performance improvement: the alternating-order repeat yields 21.3\% more NCCL prompt throughput at 1,024 tokens/GPU and 20.1\% at batch two. Custom staging benefits from removing barriers and reusing schedules, but still loses to same-placement NCCL overall. Capacity-aware static ownership enables genuine full-model inference under recorded contention without changing the trained router or dropping experts. Neither the metadata change nor the measured learned policies establishes a new NCCL throughput win. These results separate a useful placement effect from implementation overhead and provide reproducible negative scheduler comparisons.
+We studied whether an asymmetric DGX-1 fabric can be exploited for dynamic MoE communication, using actual pretrained Mixtral 8$\times$7B inference. Topology-aware placement is the supported improvement. With the backend held fixed, the selected mapping yields about 21\% more prompt throughput at 1,024 tokens per GPU, both in the original runs and in an alternating-order repeat, and 20.1\% at batch two. For prefill, our topology-aware scheduler (TACS) outperforms FAST-inspired Birkhoff staging, because it uses measured link costs. Removing barriers and caching schedules raises it to 93\% of NCCL throughput. In our runtime, however, it still does not overcome its host-side overhead. A learned policy reaches the same conclusion by selecting NCCL itself. Capacity-aware static ownership lets the full model run on a shared machine without changing the router or dropping experts. Promising next steps are a native implementation of topology-aware staging, and the stretch goals of runtime expert migration and multi-hop relaying.
 
-\section{Reproducible artifacts}
-Across phases, the study contains 108 original full-model conditions, 36 policy-deployment conditions, and 342 follow-up conditions (486 total). Supporting communication evidence includes 3,492 original standalone conditions, 3,600 held-out learned-policy replay conditions, and 2,592 follow-up replay conditions; these are not extra model-throughput conditions. The 24,000 measured policy-training actions and 602 follow-up exact transport checks are separate counts.
+\section*{Artifact availability}
+The study comprises 486 full-model timing conditions: 108 original, 36 policy-deployment, and 342 follow-up. These are supported by 3,492 standalone, 3,600 policy-replay and 2,592 follow-up replay communication conditions; 24,000 measured policy-training actions; and 602 exact transport checks. Reports, CSV tables and JSON files record checkpoint identity, raw timing samples, routing matrices, verification metrics, generated continuations and software versions. Source code is in \texttt{experiments/core}, \texttt{experiments/mixtral}, \texttt{experiments/followup} and \texttt{experiments/rl}. Running \texttt{bin/python experiments/followup/build\_paper.py} from the repository root regenerates the figures and this manuscript. Larger original traces and model weights remain on the DGX; the checkpoint is available from Hugging Face~\cite{mixtral-hf}.
 
-The accompanying reports, CSV tables, and JSON files retain checkpoint identity, raw timing samples, trained routing matrices, verification metrics, generated continuations, software versions, and settings. Source in \texttt{experiments/mixtral} includes the downloader, input preparation, runtime, correctness tests, launcher, and analysis. Follow-up source and the paper-build command are in \texttt{experiments/followup}; completed timing JSONs, comparisons, source hashes, and compact figures are in \texttt{experiments/results/followup}. Presentation figures are available separately. Run \texttt{bin/python experiments/followup/build\_paper.py} from the repository root to regenerate manuscript figures and compile this source. Small raw follow-up model files and replay timing samples are committed; larger original traces and downloaded weights remain on the DGX. The checkpoint itself is retrieved from Hugging Face.
-
-\begin{thebibliography}{9}
-\bibitem{mixtral} A. Q. Jiang et al., ``Mixtral of Experts,'' arXiv:2401.04088, 2024. \url{https://arxiv.org/abs/2401.04088}.
-\bibitem{hf} Hugging Face, ``Transformers Mixtral implementation,'' version 4.46.3. \url{https://github.com/huggingface/transformers}.
-\bibitem{fast} Y. Lei et al., ``FAST: An Efficient Scheduler for All-to-All GPU Communication,'' arXiv:2505.09764, 2025.
+\begin{thebibliography}{99}\small
+\bibitem{shazeer} N.~Shazeer, A.~Mirhoseini, K.~Maziarz, \emph{et al.}, ``Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer,'' in \emph{Proc. ICLR}, 2017. \url{https://arxiv.org/abs/1701.06538}
+\bibitem{gshard} D.~Lepikhin, H.~Lee, Y.~Xu, \emph{et al.}, ``GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding,'' in \emph{Proc. ICLR}, 2021. \url{https://arxiv.org/abs/2006.16668}
+\bibitem{switch} W.~Fedus, B.~Zoph, and N.~Shazeer, ``Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity,'' \emph{JMLR}, vol.~23, no.~120, 2022. \url{https://arxiv.org/abs/2101.03961}
+\bibitem{dsmoe} S.~Rajbhandari, C.~Li, Z.~Yao, \emph{et al.}, ``DeepSpeed-MoE: Advancing Mixture-of-Experts Inference and Training to Power Next-Generation AI Scale,'' in \emph{Proc. ICML}, PMLR~162, 2022. \url{https://arxiv.org/abs/2201.05596}
+\bibitem{tutel} C.~Hwang, W.~Cui, Y.~Xiong, \emph{et al.}, ``Tutel: Adaptive Mixture-of-Experts at Scale,'' in \emph{Proc. MLSys}, 2023. \url{https://arxiv.org/abs/2206.03382}
+\bibitem{fast} Y.~Lei, D.~Lee, L.~Zhao, \emph{et al.}, ``FAST: An Efficient Scheduler for All-to-All GPU Communication,'' in \emph{Proc. USENIX NSDI}, 2026, pp.~2515--2531. \url{https://www.usenix.org/conference/nsdi26/presentation/lei-yiran}
+\bibitem{birkhoff} G.~Birkhoff, ``Tres observaciones sobre el \'algebra lineal,'' \emph{Univ. Nac. Tucum\'an Rev. Ser. A}, vol.~5, pp.~147--151, 1946.
+\bibitem{sabre} C.~Wei and A.~Bhatele, ``Skew-aware Adaptive All-to-allv Algorithms for Dynamic Deep Learning Workloads,'' in \emph{Proc. ACM ICS}, 2026. \url{https://cunyangwei.github.io/files/2026-06-alltoallv-ics.pdf}
+\bibitem{dgx1} NVIDIA, ``NVIDIA DGX-1 With Tesla V100 System Architecture,'' White paper, 2017. \url{https://images.nvidia.com/content/pdf/dgx1-v100-system-architecture-whitepaper.pdf}
+\bibitem{li-interconnect} A.~Li, S.~L.~Song, J.~Chen, \emph{et al.}, ``Evaluating Modern GPU Interconnect: PCIe, NVLink, NV-SLI, NVSwitch and GPUDirect,'' \emph{IEEE TPDS}, vol.~31, no.~1, pp.~94--110, 2020. \url{https://arxiv.org/abs/1903.04611}
+\bibitem{nccl} NVIDIA, ``NVIDIA Collective Communications Library (NCCL).'' \url{https://developer.nvidia.com/nccl}
+\bibitem{sccl} Z.~Cai, Z.~Liu, S.~Maleki, \emph{et al.}, ``Synthesizing Optimal Collective Algorithms,'' in \emph{Proc. ACM PPoPP}, 2021. \url{https://arxiv.org/abs/2008.08708}
+\bibitem{taccl} A.~Shah, V.~Chidambaram, M.~Cowan, \emph{et al.}, ``TACCL: Guiding Collective Algorithm Synthesis using Communication Sketches,'' in \emph{Proc. USENIX NSDI}, 2023. \url{https://arxiv.org/abs/2111.04867}
+\bibitem{blink} G.~Wang, S.~Venkataraman, A.~Phanishayee, \emph{et al.}, ``Blink: Fast and Generic Collectives for Distributed ML,'' in \emph{Proc. MLSys}, 2020. \url{https://arxiv.org/abs/1910.04940}
+\bibitem{nvtags} NVIDIA, ``NVIDIA Topology-Aware GPU Selection (NVTAGS) Documentation.'' \url{https://archive.docs.nvidia.com/datacenter/nvtags/index.html}
+\bibitem{pytorch} A.~Paszke, S.~Gross, F.~Massa, \emph{et al.}, ``PyTorch: An Imperative Style, High-Performance Deep Learning Library,'' in \emph{Proc. NeurIPS}, 2019. \url{https://arxiv.org/abs/1912.01703}
+\bibitem{mixtral} A.~Q.~Jiang, A.~Sablayrolles, A.~Roux, \emph{et al.}, ``Mixtral of Experts,'' arXiv:2401.04088, 2024. \url{https://arxiv.org/abs/2401.04088}
+\bibitem{mixtral-hf} Mistral AI, ``Mixtral-8x7B-v0.1 model card,'' Hugging Face. \url{https://huggingface.co/mistralai/Mixtral-8x7B-v0.1}
+\bibitem{hf} T.~Wolf, L.~Debut, V.~Sanh, \emph{et al.}, ``Transformers: State-of-the-Art Natural Language Processing,'' in \emph{Proc. EMNLP: System Demonstrations}, 2020, pp.~38--45. \url{https://aclanthology.org/2020.emnlp-demos.6/}
+\bibitem{wikitext} S.~Merity, C.~Xiong, J.~Bradbury, and R.~Socher, ``Pointer Sentinel Mixture Models,'' in \emph{Proc. ICLR}, 2017. \url{https://arxiv.org/abs/1609.07843}
+\bibitem{sutton} R.~S.~Sutton and A.~G.~Barto, \emph{Reinforcement Learning: An Introduction}, 2nd~ed. MIT Press, 2018.
 \end{thebibliography}
 \end{document}
